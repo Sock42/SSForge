@@ -571,6 +571,62 @@ def _generate_craft_header(root_id: int, persistent_id: int) -> list[str]:
     ]
 
 
+def _part_name(panel: Panel) -> str:
+    return "BD.PanelArmor" if panel.kind == "square" else "BD.PanelArmorIsoTri"
+
+
+def _pair_mirrored_panels(panels: list, mirror_plane, armor_thickness_mm: float = 25.0) -> Dict[int, int]:
+    """Match each panel to its reflected twin across the mirror plane.
+
+    A mirrored model is mirrored as a mesh before it is turned into plates,
+    so the twins come out geometrically exact: reflecting a plate's centroid
+    across the plane lands on its twin's. Twins must also be the same part
+    with the same dimensions (a triangle's two base segments swap sides in
+    the mirror) and the same thickness. Plates lying on the plane, and plates
+    whose region was re-triangulated across the seam, get no twin, like a
+    part placed without symmetry in the SPH. Returns {index: twin}, both ways.
+    """
+    from scipy.spatial import cKDTree
+
+    n = len(panels)
+    if n == 0 or mirror_plane is None:
+        return {}
+    ax, val = int(mirror_plane.axis), float(mirror_plane.value)
+    cents = np.array([
+        np.asarray(p.vertices, float).mean(axis=0) if p.vertices is not None and len(p.vertices)
+        else np.asarray(p.center, float)
+        for p in panels
+    ])
+    refl = cents.copy()
+    refl[:, ax] = 2.0 * val - refl[:, ax]
+    tree = cKDTree(cents)
+
+    def thick(p):
+        return float((p.meta or {}).get("thickness_mm") or armor_thickness_mm)
+
+    pairs: Dict[int, int] = {}
+    for i in range(n):
+        if i in pairs:
+            continue
+        pi = panels[i]
+        size = float(max(pi.dims))
+        tol = 1e-3 + 1e-4 * size
+        if abs(cents[i, ax] - val) < tol:
+            continue  # on the plane: its own mirror image
+        for j in tree.query_ball_point(refl[i], tol):
+            if j == i or j in pairs:
+                continue
+            pj = panels[j]
+            if _part_name(pj) != _part_name(pi) or abs(thick(pj) - thick(pi)) > 1e-9:
+                continue
+            di, dj = np.asarray(pi.dims, float), np.asarray(pj.dims, float)
+            if not (np.allclose(di, dj, atol=1e-4) or np.allclose(di, dj[[0, 2, 1]], atol=1e-4)):
+                continue
+            pairs[i], pairs[j] = j, i
+            break
+    return pairs
+
+
 # The craft's root part: a small, very thick BD square panel, so the root is
 # the same part family as the hull (paints and behaves like any other plate)
 # instead of a stock strutCube truss. The decompiler recognises it by this
@@ -677,7 +733,7 @@ def _generate_root_part_lines(
         "\tattRot = 0,0,0,1",
         "\tattRot0 = " + ",".join(f"{v:.9g}" for v in _ROOT_ROT),
         "\tmir = 1,1,1",
-        "\tsymMethod = Radial",
+        "\tsymMethod = Mirror",
         "\tautostrutMode = Off",
         "\trigidAttachment = False",
         "\tistg = -1",
@@ -695,8 +751,7 @@ def _generate_root_part_lines(
 
     # Link all panels to root
     for panel, part_id, _ in panel_data:
-        part_name = "BD.PanelArmor" if panel.kind == "square" else "BD.PanelArmorIsoTri"
-        lines.append(f"\tlink = {part_name}_{part_id}")
+        lines.append(f"\tlink = {_part_name(panel)}_{part_id}")
 
     size = ROOT_CUBE["size_m"]
     lines.extend(
@@ -744,10 +799,12 @@ def _generate_panel_part_lines(
     cfg: Dict[str, Any],
     scale_factor: float,
     armor_thickness_mm: float = 25.0,
+    sym_ref: Optional[str] = None,
 ) -> list[str]:
-    """Generate all lines for a single panel part."""
+    """Generate all lines for a single panel part. sym_ref: the part name of
+    this plate's mirror twin, if it has one (KSP links the pair in the SPH)."""
     # Panel part name - isosceles and scalene both use BD.PanelArmorIsoTri
-    part_name = "BD.PanelArmor" if panel.kind == "square" else "BD.PanelArmorIsoTri"
+    part_name = _part_name(panel)
 
     # Calculate scaled dimensions
     out_length, out_width, out_scalene_width = _calculate_scaled_panel_dimensions(
@@ -784,7 +841,7 @@ def _generate_panel_part_lines(
         f"\tattRot = {attRot_xyzw[0]},{attRot_xyzw[1]},{attRot_xyzw[2]},{attRot_xyzw[3]}",
         f"\tattRot0 = {attRot0_xyzw[0]},{attRot0_xyzw[1]},{attRot0_xyzw[2]},{attRot0_xyzw[3]}",
         "\tmir = 1,1,1",
-        "\tsymMethod = Radial",
+        "\tsymMethod = Mirror",
         "\tautostrutMode = Off",
         "\trigidAttachment = False",
         "\tistg = -1",
@@ -798,6 +855,11 @@ def _generate_panel_part_lines(
         "\tmodCost = 5",
         "\tmodMass = 0.0337500013",
         "\tmodSize = 0,0,0",
+    ]
+    # Mirror twin: same place a hand-built craft puts it (after modSize)
+    if sym_ref is not None:
+        lines.append(f"\tsym = {sym_ref}")
+    lines += [
         f"\tsrfN = srfAttach,{ROOT_CUBE['part']}_{root_id},collider,0|0|0.5,0|0|-1,0|0|0.5",
         "\tattN = right,Null_0_0|0|0.5_0|0|1_0|0|0.5_0|0|1",
         "\tattN = top,Null_0_0.25|0|0_1|0|-0.5_0.25|0|0_1|0|-0.5",
@@ -847,10 +909,15 @@ def write_craft(
     mapping_config_path: Optional[str] = "tools/panel_frame.json",
     flush_outer_face: bool = True,
     scale_factor: Optional[float] = None,
+    mirror_plane=None,
 ) -> None:
     """Write panels to a KSP .craft file matching model exactly.
 
     scale_factor: if given, overrides dim_scale.scale_factor from the config.
+
+    mirror_plane: the plane a mirrored model was mirrored across (the
+    pipeline's result.mirror_plane). Each plate and its reflected twin are
+    linked as a mirror-symmetry pair, so they move together in the SPH.
 
     flush_outer_face: when True (default), every panel is pushed inward by half
     of armor_thickness_mm so its outer face lies on the mesh surface. When
@@ -882,6 +949,13 @@ def write_craft(
     panel_data = [
         (panel, id_gen.next_part_id(), id_gen.next_persistent_id()) for panel in panels
     ]
+
+    # Mirror symmetry: each plate names its twin (sym = <part>), both ways
+    sym_refs: Dict[int, str] = {}
+    if mirror_plane is not None:
+        for i, j in _pair_mirrored_panels(panels, mirror_plane, armor_thickness_mm).items():
+            twin, twin_id, _ = panel_data[j]
+            sym_refs[i] = f"{_part_name(twin)}_{twin_id}"
 
     # Build the craft file
     lines = []
@@ -965,6 +1039,7 @@ def write_craft(
             cfg,
             scale_factor,
             (panel.meta or {}).get("thickness_mm") or armor_thickness_mm,
+            sym_ref=sym_refs.get(idx),
         )
         lines.extend(panel_lines)
 

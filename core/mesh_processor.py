@@ -6,7 +6,7 @@ This module contains the main pipeline logic that was previously in CLI.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List
+from typing import Optional, List
 import numpy as np
 
 from .importer import load_mesh
@@ -65,6 +65,17 @@ class ProcessingOptions:
     # is rotated to match before anything else happens.
     orient_up: str = "+z"
     orient_forward: str = "+y"
+    # Railings / slat armour: loose edges ("l" lines) in an OBJ become runs of
+    # square plates (core/railing.py). OBJ only. rail_thickness_mm None = same
+    # as the hull. rail_anchor "inside": the line is the plate's outer edge;
+    # "center": the plate straddles the line.
+    rails: bool = False
+    rail_plate_length_m: float = 0.5
+    rail_gap_fraction: float = 0.0
+    rail_width_m: float = 0.25
+    rail_thickness_mm: Optional[float] = None
+    rail_roll_deg: float = 0.0
+    rail_anchor: str = "inside"
 
 
 @dataclass
@@ -192,11 +203,28 @@ def process_mesh_to_panels(
     # STEP 1: Load mesh
     log(f"Loading mesh from: {input_path}")
     imp = load_mesh(input_path)
+    # Things read from the file apart from the mesh (rail lines, decompiled
+    # thickness markers) follow the mesh through the same shifts and rotation
+    from .railing import parse_obj_rail_segments, parse_obj_face_thickness
+    loose_edges = parse_obj_rail_segments(input_path)
+    face_thickness = parse_obj_face_thickness(input_path)
+    if loose_edges and not options.rails:
+        log(f"Rails: {len(loose_edges)} loose edge(s) in the OBJ are ignored (rails are off; use --rails)")
+    frame_shift = np.asarray(imp.offset if imp.offset is not None else np.zeros(3), float)
+    frame_R, frame_post = None, np.zeros(3)
+
+    def to_frame(pts):
+        q = (np.asarray(pts, float) - frame_shift) * imp.scale_meters
+        if frame_R is not None:
+            q = q @ frame_R.T
+        return q - frame_post
+
     R = orientation_matrix(options.orient_up, options.orient_forward)
     if R is not None:
         import trimesh as _tm
         v = np.asarray(imp.mesh.vertices, float) @ R.T
         m2 = _tm.Trimesh(v, np.asarray(imp.mesh.faces), process=False)
+        frame_R, frame_post = R, v.min(axis=0)
         m2.rezero()
         imp.mesh = m2
         log(f"Orientation: model up {options.orient_up} -> +z, forward {options.orient_forward} -> +y")
@@ -208,6 +236,7 @@ def process_mesh_to_panels(
 
     # Mirroring (half-models): reflect the mesh and the positional edits
     mirror_plane = None
+    sliced_keep = None
     if options.mirror and options.mirror != "off":
         if options.mirror == "auto":
             mirror_plane = detect_mirror_plane(imp.mesh)
@@ -228,6 +257,7 @@ def process_mesh_to_panels(
             mirror_plane = MirrorPlane(axis=ax, value=val)
         if mirror_plane is not None and options.mirror_keep in ("+", "-"):
             before = len(imp.mesh.faces)
+            sliced_keep = options.mirror_keep
             imp.mesh = slice_mesh(imp.mesh, mirror_plane, options.mirror_keep)
             log(f"Slice: kept the {options.mirror_keep} side of {mirror_plane.name} = {mirror_plane.value:.3f} ({before} -> {len(imp.mesh.faces)} faces)")
         if mirror_plane is not None:
@@ -545,6 +575,62 @@ def process_mesh_to_panels(
             log(f"Warning: sliver skipped: {e}")
     panels.extend(user_tris)
     panels.extend(square_panels)
+
+    # A decompiled craft (Import .craft) names each plate's OBJ object with its
+    # thickness; give each panel the thickness of the plate it came from.
+    # Editor thickness edits are applied after this, so they still win.
+    imported_thick = 0
+    if face_thickness:
+        fc = to_frame(np.array([c for c, _ in face_thickness]))
+        ft = np.array([t for _, t in face_thickness])
+        from scipy.spatial import cKDTree
+        tree = cKDTree(fc)
+        for p in panels:
+            c = np.asarray(p.vertices, float).mean(axis=0) if p.vertices is not None else np.asarray(p.center, float)
+            tol = 0.5 * max(max(p.dims[0], p.dims[1]), 0.02)
+            dist, j = tree.query(c)
+            if mirror_plane is not None:
+                c2 = c.copy()
+                c2[mirror_plane.axis] = 2 * mirror_plane.value - c2[mirror_plane.axis]
+                d2, j2 = tree.query(c2)
+                if d2 < dist:
+                    dist, j = d2, j2
+            if dist <= tol:
+                if p.meta is None:
+                    p.meta = {}
+                p.meta["thickness_mm"] = float(ft[j])
+                imported_thick += 1
+        log(f"Import thickness: {imported_thick}/{len(panels)} plate(s) take their thickness from the source craft")
+
+    # Railings / slat armour from loose OBJ edges
+    rail_count = 0
+    if options.rails:
+        if not loose_edges:
+            log("Rails: on, but the model has no loose edges ('l' lines); OBJ only")
+        else:
+            from .railing import rails_to_panels, mirror_segments, slice_segments
+            segs = [(to_frame(a), to_frame(b)) for a, b in loose_edges]
+            if mirror_plane is not None:
+                if sliced_keep:
+                    segs = slice_segments(segs, mirror_plane, sliced_keep)
+                segs = mirror_segments(segs, mirror_plane)
+            inside = (np.asarray(decimated.bounds, float).mean(axis=0) if len(decimated.faces)
+                      else np.mean([(sa + sb) / 2 for sa, sb in segs], axis=0))
+            rail_panels = rails_to_panels(
+                segs,
+                plate_length_m=options.rail_plate_length_m,
+                gap_fraction=options.rail_gap_fraction,
+                width_m=options.rail_width_m,
+                thickness_mm=(options.rail_thickness_mm if options.rail_thickness_mm
+                              else options.plate_thickness_m * 1000.0),
+                roll_deg=options.rail_roll_deg,
+                anchor=options.rail_anchor if options.rail_anchor in ("inside", "center") else "inside",
+                inside_point=inside,
+            )
+            rail_count = len(rail_panels)
+            panels.extend(rail_panels)
+            log(f"Rails: {rail_count} plate(s) from {len(segs)} loose edge(s)")
+
     if edits is not None:
         panels, removed = apply_delete_edits(panels, edits)
         if removed:
@@ -640,6 +726,9 @@ def process_mesh_to_panels(
         "flat_regions": decomp["regions"],
         "regions_decomposed": decomp["decomposed"],
         "slivers": decomp["slivers"],
+        "loose_edges": len(loose_edges),
+        "rail_panels": rail_count,
+        "imported_thickness": imported_thick,
     }
 
     return ProcessingResult(

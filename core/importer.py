@@ -13,6 +13,11 @@ class ImportedMesh:
     mesh: trimesh.Trimesh
     centroid: np.ndarray
     scale_meters: float
+    # What load_mesh subtracted to move the model's minimum corner to the
+    # origin: a point p in the file is at (p - offset) * scale_meters here.
+    # Anything read from the file separately (rail lines, thickness markers)
+    # goes through the same shift.
+    offset: np.ndarray = None
 
 
 def load_mesh(path: str | Path, scale_meters: Optional[float] = None) -> ImportedMesh:
@@ -54,6 +59,7 @@ def load_mesh(path: str | Path, scale_meters: Optional[float] = None) -> Importe
         mesh.remove_degenerate_faces()
     if hasattr(mesh, "remove_unreferenced_vertices"):
         mesh.remove_unreferenced_vertices()
+    offset = np.asarray(mesh.bounds[0], float).copy()
     mesh.rezero()
 
     # Fix mesh normal consistency using trimesh's robust topology algorithms
@@ -75,4 +81,4 @@ def load_mesh(path: str | Path, scale_meters: Optional[float] = None) -> Importe
     if scale_meters != 1.0:
         mesh.apply_scale(scale_meters)
 
-    return ImportedMesh(mesh=mesh, centroid=centroid, scale_meters=scale_meters)
+    return ImportedMesh(mesh=mesh, centroid=centroid, scale_meters=scale_meters, offset=offset)

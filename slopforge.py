@@ -128,6 +128,21 @@ Examples:
     parser.add_argument("--mirror-keep", choices=["+", "-"], default=None,
                         help="Slice a full model at the mirror plane first and keep this side, then mirror it "
                         "(makes a symmetric hull from one side of an asymmetric model)")
+    parser.add_argument("--rails", action="store_true",
+                        help="Turn loose edges ('l' lines) in an OBJ into runs of armour plates (railings, slat armour)")
+    parser.add_argument("--rail-length", type=float, default=0.5,
+                        help="Target plate length along each rail, metres (default 0.5)")
+    parser.add_argument("--rail-gap", type=float, default=0.0,
+                        help="Gap fraction between rail plates: 0 = continuous railing, 0.5 = slat armour (default 0)")
+    parser.add_argument("--rail-width", type=float, default=0.25,
+                        help="Rail plate width, metres (default 0.25)")
+    parser.add_argument("--rail-thickness", type=float, default=None,
+                        help="Rail plate thickness, mm (default: same as --armor-thickness)")
+    parser.add_argument("--rail-roll", type=float, default=0.0,
+                        help="Rotate rail plates about the rail, degrees (0 = as upright as the rail allows)")
+    parser.add_argument("--rail-anchor", choices=["inside", "center"], default="inside",
+                        help="inside (default): the line is the plate's outer edge and the plate reaches toward the model; "
+                             "center: the plate straddles the line")
     parser.add_argument(
         "--rect-min-fraction", type=float, default=0.5,
         help="auto mode: a region is only decomposed if its largest rectangle "
@@ -194,6 +209,13 @@ def main() -> None:
         mirror_keep=config.mirror_keep,
         orient_up=config.orient_up,
         orient_forward=config.orient_forward,
+        rails=args.rails,
+        rail_plate_length_m=args.rail_length,
+        rail_gap_fraction=args.rail_gap,
+        rail_width_m=args.rail_width,
+        rail_thickness_mm=args.rail_thickness,
+        rail_roll_deg=args.rail_roll,
+        rail_anchor=args.rail_anchor,
     )
 
     try:
@@ -247,6 +269,7 @@ def main() -> None:
                     apply_ksp_fix=config.apply_ksp_fix,
                     mapping_config_path=temp_config_path,
                     flush_outer_face=config.flush_panels,
+                    mirror_plane=result.mirror_plane,
                 )
             finally:
                 # Clean up temporary file
@@ -262,6 +285,7 @@ def main() -> None:
                 apply_mapping=config.apply_mapping,
                 apply_ksp_fix=config.apply_ksp_fix,
                 flush_outer_face=config.flush_panels,
+                mirror_plane=result.mirror_plane,
             )
 
         print(f"\nCraft saved: {output_path}")
