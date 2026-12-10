@@ -103,61 +103,6 @@ def _quat_multiply_xyzw(
     return _quat_normalize_xyzw((x, y, z, w))
 
 
-def _module_hitpoints_root() -> str:
-    """HitpointTracker for root strutCube with Armor = 10."""
-    return """	MODULE
-	{
-		name = HitpointTracker
-		isEnabled = True
-		Hitpoints = 100
-		Armor = 10
-		ArmorRemaining = 100
-		ArmorTypeNum = 1
-		HullTypeNum = 2
-		hullType = Aluminium
-		SelectedArmorType = None
-		maxHitPoints = -1
-		ArmorThickness = 10
-		ArmorSet = True
-		ExplodeMode = Never
-		FireFX = True
-		FireFXLifeTimeInSeconds = 5
-		Density = 2700
-		Diffusivity = 237
-		Ductility = 0.600000024
-		Hardness = 300
-		Strength = 200
-		SafeUseTemp = 993
-		radarReflectivity = 1
-		Cost = 0
-		vFactor = 1.82712211E-06
-		muParam1 = 1.37732458
-		muParam2 = 2.04939008
-		muParam3 = 4.5333333
-		muParam1S = 1.92650819
-		muParam2S = 2.65274119
-		muParam3S = 7.37037039
-		HEEquiv = 0.210114747
-		HEATEquiv = 0.55794096
-		maxForce = 22
-		maxTorque = 22
-		maxG = 50
-		maxSupportedArmor = 10
-		armorVolume = 0.257619321
-		ignitionTemp = -1
-		stagingEnabled = True
-		EVENTS
-		{
-		}
-		ACTIONS
-		{
-		}
-		UPGRADESAPPLIED
-		{
-		}
-	}""".strip("\n")
-
-
 def _module_hitpoints_panel(armor_thickness_mm: float = 25.0) -> str:
     """HitpointTracker for panels. Armor/ArmorThickness drive BD's visual
     plate thickness, so this value must match the flush offset in
@@ -344,108 +289,6 @@ def _module_recolor() -> str:
 		{
 		}
 	}""".strip("\n")
-
-
-def _module_cargo() -> str:
-    return """	MODULE
-	{
-		name = ModuleCargoPart
-		isEnabled = True
-		packedVolume = 14
-		beingAttached = False
-		beingSettled = False
-		reinitResourcesOnStoreInVessel = False
-		stagingEnabled = True
-		EVENTS
-		{
-		}
-		ACTIONS
-		{
-		}
-		UPGRADESAPPLIED
-		{
-		}
-	}""".strip("\n")
-
-
-def _module_texture() -> str:
-    return """	MODULE
-	{
-		name = KSPTextureSwitch
-		isEnabled = True
-		currentTextureSet = Stock_Default_strutCube
-		persistentData = 0.9254902,0.9254902,0.9254902,0,0,1;0.9254902,0.9254902,0.9254902,0,0,1;0.9254902,0.9254902,0.9254902,0,0,1
-		stagingEnabled = True
-		EVENTS
-		{
-		}
-		ACTIONS
-		{
-		}
-		UPGRADESAPPLIED
-		{
-		}
-	}""".strip("\n")
-
-
-def _actions_block_root() -> list[str]:
-    """Actions block for the root strutCube part."""
-    return [
-        "\tACTIONS",
-        "\t{",
-        "\t\tToggleSameVesselInteraction",
-        "\t\t{",
-        "\t\t\tactionGroup = None",
-        "\t\t\twasActiveBeforePartWasAdjusted = False",
-        "\t\t}",
-        "\t\tSetSameVesselInteraction",
-        "\t\t{",
-        "\t\t\tactionGroup = None",
-        "\t\t\twasActiveBeforePartWasAdjusted = False",
-        "\t\t}",
-        "\t\tRemoveSameVesselInteraction",
-        "\t\t{",
-        "\t\t\tactionGroup = None",
-        "\t\t\twasActiveBeforePartWasAdjusted = False",
-        "\t\t}",
-        "\t\tAutostrutOff",
-        "\t\t{",
-        "\t\t\tactionGroup = None",
-        "\t\t\tactive = False",
-        "\t\t\twasActiveBeforePartWasAdjusted = False",
-        "\t\t}",
-        "\t\tAutostrutRoot",
-        "\t\t{",
-        "\t\t\tactionGroup = None",
-        "\t\t\tactive = False",
-        "\t\t\twasActiveBeforePartWasAdjusted = False",
-        "\t\t}",
-        "\t\tAutostrutHeaviest",
-        "\t\t{",
-        "\t\t\tactionGroup = None",
-        "\t\t\tactive = False",
-        "\t\t\twasActiveBeforePartWasAdjusted = False",
-        "\t\t}",
-        "\t\tAutostrutGrandparent",
-        "\t\t{",
-        "\t\t\tactionGroup = None",
-        "\t\t\tactive = False",
-        "\t\t\twasActiveBeforePartWasAdjusted = False",
-        "\t\t}",
-        "\t\tResourcesEnableFlow",
-        "\t\t{",
-        "\t\t\tactionGroup = None",
-        "\t\t\tactive = False",
-        "\t\t\twasActiveBeforePartWasAdjusted = False",
-        "\t\t}",
-        "\t\tResourcesDisableFlow",
-        "\t\t{",
-        "\t\t\tactionGroup = None",
-        "\t\t\tactive = False",
-        "\t\t\twasActiveBeforePartWasAdjusted = False",
-        "\t\t}",
-        "\t}",
-    ]
 
 
 def _actions_block_panel() -> list[str]:
@@ -728,25 +571,111 @@ def _generate_craft_header(root_id: int, persistent_id: int) -> list[str]:
     ]
 
 
+# The craft's root part: a small, very thick BD square panel, so the root is
+# the same part family as the hull (paints and behaves like any other plate)
+# instead of a stock strutCube truss. The decompiler recognises it by this
+# signature (first PART, this part, this size and thickness) and skips it.
+ROOT_CUBE = {
+    "part": "BD.PanelArmor",
+    "size_m": 0.25,         # Width = Length
+    "thickness_mm": 250.0,  # = size, so the plate is a cube
+}
+
+# Root rotation: 90 deg about X, xyzw. Part positions in a craft are relative
+# to this, and the decompiler undoes it, so it must not change.
+_ROOT_ROT = (0.707106829, 0.0, 0.0, 0.707106829)
+
+
+def _quat_matrix_xyzw(x: float, y: float, z: float, w: float) -> np.ndarray:
+    """Rotation matrix of a KSP rot quaternion (columns = local axes)."""
+    return np.array([
+        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+    ])
+
+
+def _first_hit(origin: np.ndarray, direction: np.ndarray, tris: np.ndarray) -> Optional[float]:
+    """Distance along a ray to the nearest triangle it crosses (Moller-Trumbore,
+    vectorised over triangles). None if it hits nothing."""
+    a, b, c = tris[:, 0], tris[:, 1], tris[:, 2]
+    e1, e2 = b - a, c - a
+    pv = np.cross(direction, e2)
+    det = np.einsum("ij,ij->i", e1, pv)
+    ok = np.abs(det) > 1e-12
+    inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+    tv = origin - a
+    u = np.einsum("ij,ij->i", tv, pv) * inv
+    qv = np.cross(tv, e1)
+    v = (qv @ direction) * inv
+    t = np.einsum("ij,ij->i", e2, qv) * inv
+    hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-9)
+    return float(t[hit].min()) if hit.any() else None
+
+
+def _root_cube_target(panels: list, start: np.ndarray) -> np.ndarray:
+    """Where to put the root cube, in mesh coordinates.
+
+    Starting from the craft centre, recentre along up, across and along
+    between the nearest plates on either side (the floor and deck, the two
+    sides, ...). On a ship whose centre happens to sit just under an internal
+    deck this moves the cube to the middle of the space instead of leaving it
+    poking through the deck. An axis whose ray escapes on either side (open
+    model) is left alone, so the cube never leaves the hull that way."""
+    tri_list = []
+    for panel in panels:
+        v = np.asarray(panel.vertices, float)
+        for k in range(1, len(v) - 1):
+            tri_list.append((v[0], v[k], v[k + 1]))
+    if not tri_list:
+        return np.asarray(start, float)
+    tris = np.array(tri_list)
+    p = np.asarray(start, float).copy()
+    for axis in (2, 0, 1):  # up first: decks are the usual culprit
+        d = np.zeros(3)
+        d[axis] = 1.0
+        up, down = _first_hit(p, d, tris), _first_hit(p, -d, tris)
+        if up is not None and down is not None:
+            p[axis] += (up - down) / 2.0
+    return p
+
+
+def _root_pivot(centre_ksp: np.ndarray) -> Tuple[float, float, float]:
+    """Pivot position that puts the root cube's centre at centre_ksp. BD's
+    square sits a fixed distance from its pivot along local +Z
+    (SQUARE_CALIBRATION), so without this the cube would hang 1 m below the
+    intended spot and could poke out of the floor of a small vehicle."""
+    ox, oz = SQUARE_CALIBRATION["centre_from_pivot_m"]
+    R = _quat_matrix_xyzw(*_ROOT_ROT)
+    p = np.asarray(centre_ksp, float) - R @ np.array([ox, 0.0, oz])
+    p[np.abs(p) < 1e-6] = 0.0
+    return tuple(float(f"{v:.6g}") for v in p)
+
+
 def _generate_root_part_lines(
     root_id: int,
     root_pid: int,
     cfg: Dict[str, Any],
     panel_data: list[Tuple[Panel, int, int]],
+    root_centre_ksp: Optional[np.ndarray] = None,
 ) -> list[str]:
-    """Generate all lines for the root part (strutCube)."""
+    """Generate all lines for the root part (ROOT_CUBE armour cube).
+    root_centre_ksp: where the cube's centre goes; defaults to root_offset."""
+    if root_centre_ksp is None:
+        root_centre_ksp = np.asarray(cfg["root_offset"], float)
+    px, py, pz = _root_pivot(root_centre_ksp)
     lines = [
         "PART",
         "{",
-        f"\tpart = strutCube_{root_id}",
+        f"\tpart = {ROOT_CUBE['part']}_{root_id}",
         "\tpartName = Part",
         f"\tpersistentId = {root_pid}",
-        f"\tpos = {cfg['root_offset'][0]},{cfg['root_offset'][1]},{cfg['root_offset'][2]}",
+        f"\tpos = {px},{py},{pz}",
         "\tattPos = 0,0,0",
-        f"\tattPos0 = {cfg['root_offset'][0]},{cfg['root_offset'][1]},{cfg['root_offset'][2]}",
-        "\trot = 0.707106829,0,0,0.707106829",
+        f"\tattPos0 = {px},{py},{pz}",
+        "\trot = " + ",".join(f"{v:.9g}" for v in _ROOT_ROT),
         "\tattRot = 0,0,0,1",
-        "\tattRot0 = 0.707106769,0,0,0.707106769",
+        "\tattRot0 = " + ",".join(f"{v:.9g}" for v in _ROOT_ROT),
         "\tmir = 1,1,1",
         "\tsymMethod = Radial",
         "\tautostrutMode = Off",
@@ -769,27 +698,32 @@ def _generate_root_part_lines(
         part_name = "BD.PanelArmor" if panel.kind == "square" else "BD.PanelArmorIsoTri"
         lines.append(f"\tlink = {part_name}_{part_id}")
 
+    size = ROOT_CUBE["size_m"]
     lines.extend(
         [
-            "\tattN = top,Null_0_0|0.128734395|0_0|1|0_0|0.128734395|0_0|1|0",
-            "\tattN = bottom,Null_0_0|-0.128734395|0_0|-1|0_0|-0.128734395|0_0|-1|0",
+            # Same open nodes as every other panel this writer emits
+            "\tattN = right,Null_0_0|0|0.5_0|0|1_0|0|0.5_0|0|1",
+            "\tattN = top,Null_0_0.25|0|0_1|0|-0.5_0.25|0|0_1|0|-0.5",
+            "\tattN = bottom,Null_0_-0.25|0|0_-1|0|-0.5_-0.25|0|0_-1|0|-0.5",
             "\tEVENTS",
             "\t{",
             "\t}",
         ]
     )
 
-    # Add root ACTIONS
-    lines.extend(_actions_block_root())
+    # Panel ACTIONS (the root is a panel now)
+    lines.extend(_actions_block_panel())
 
     lines.extend(
         [
             "\tPARTDATA",
             "\t{",
             "\t}",
-            "\t" + _module_cargo(),
-            "\t" + _module_hitpoints_root(),
-            "\t" + _module_texture(),
+            "\t" + _module_hitpoints_panel(ROOT_CUBE["thickness_mm"]),
+            "\t" + _module_adjustable_from_dims("square", size, size, size),
+            "\t" + _module_mirror(),
+            "\t" + _module_variants(),
+            "\t" + _module_tu_variant(),
             "\t" + _module_recolor(),
             "}",
         ]
@@ -864,7 +798,7 @@ def _generate_panel_part_lines(
         "\tmodCost = 5",
         "\tmodMass = 0.0337500013",
         "\tmodSize = 0,0,0",
-        f"\tsrfN = srfAttach,strutCube_{root_id},cubestrut,0|0|0.5,0|0|-1,0|0|0.5",
+        f"\tsrfN = srfAttach,{ROOT_CUBE['part']}_{root_id},collider,0|0|0.5,0|0|-1,0|0|0.5",
         "\tattN = right,Null_0_0|0|0.5_0|0|1_0|0|0.5_0|0|1",
         "\tattN = top,Null_0_0.25|0|0_1|0|-0.5_0.25|0|0_1|0|-0.5",
         "\tattN = bottom,Null_0_-0.25|0|0_-1|0|-0.5_-0.25|0|0_-1|0|-0.5",
@@ -956,7 +890,19 @@ def write_craft(
     lines.extend(_generate_craft_header(root_id, id_gen.next_persistent_id()))
 
     # Root part
-    lines.extend(_generate_root_part_lines(root_id, root_pid, cfg, panel_data))
+    # Root cube: in the middle of the open space around the craft centre,
+    # mapped to KSP exactly as panel centres are
+    target = _root_cube_target(panels, mesh_centroid)
+    if apply_centering:
+        s_pos = float(cfg.get("dim_scale", {}).get("scale_factor", 1.0))
+        root_centre = np.array([
+            -(target[0] - mesh_centroid[0]) * s_pos,
+            cfg["root_offset"][1] + (target[1] - mesh_centroid[1]) * s_pos,
+            (target[2] - mesh_centroid[2]) * s_pos,
+        ])
+    else:
+        root_centre = np.array([-target[0], target[1], target[2]]) + np.asarray(cfg["root_offset"], float)
+    lines.extend(_generate_root_part_lines(root_id, root_pid, cfg, panel_data, root_centre))
 
     # Get scaling configuration once for both positions and dimensions
     ds = cfg.get("dim_scale", {"scale_factor": 1.0})

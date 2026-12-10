@@ -188,6 +188,29 @@ def read_plates(craft_text: str, square_centre: Optional[float] = None) -> Tuple
     return plates, skipped
 
 
+# SlopForge's root part: a small, very thick square plate (craft_writer.ROOT_CUBE).
+# It holds the craft together rather than being part of the hull, so it is left
+# out of the decompile. Kept in step with the writer by a test.
+SLOPFORGE_ROOT = {"part": "BD.PanelArmor", "size_m": 0.25, "thickness_mm": 250.0}
+
+
+def _is_slopforge_root(part: "Node", base: str) -> bool:
+    if base != SLOPFORGE_ROOT["part"]:
+        return False
+    adj = part.module("BDAdjustableArmor")
+    hp = part.module("HitpointTracker")
+    if adj is None or hp is None:
+        return False
+    try:
+        W = float(adj.get("Width", 0) or 0)
+        L = float(adj.get("Length", 0) or 0)
+        t = float(hp.get("ArmorThickness", 0) or 0)
+    except ValueError:
+        return False
+    s = SLOPFORGE_ROOT["size_m"]
+    return abs(W - s) < 1e-6 and abs(L - s) < 1e-6 and abs(t - SLOPFORGE_ROOT["thickness_mm"]) < 1e-6
+
+
 # The writer's root part rotation (90 deg about X), xyzw
 _WRITER_ROOT_ROT = (0.7071067811865476, 0.0, 0.0, 0.7071067811865476)
 
@@ -203,10 +226,13 @@ def read_plates_info(craft_text: str, square_centre: Optional[float] = None):
         rq = _vec(parts[0].get("rot"))
         if rq is not None and len(rq) == 4:
             M = _quat_to_matrix(*_WRITER_ROOT_ROT).T @ _quat_to_matrix(*rq)
-    for part in parts:
+    for idx, part in enumerate(parts):
         pname = part.get("part", "")
         base = pname.rsplit("_", 1)[0]
         if base not in ARMOR_PARTS:
+            skipped.append(pname)
+            continue
+        if idx == 0 and _is_slopforge_root(part, base):
             skipped.append(pname)
             continue
         pos = _vec(part.get("pos"))

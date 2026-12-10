@@ -67,5 +67,5 @@ def test_flush_offset_is_half_thickness_inward(tmp_path):
 def test_armor_thickness_written_to_panels(tmp_path):
     text = _run(tmp_path, 40.0, True)
     panel_thicknesses = set(re.findall(r"ArmorThickness = (\S+)", text))
-    # 10 is the root strutCube; every panel should carry the requested value
-    assert panel_thicknesses == {"10", "40"}
+    # 250 is the root armour cube; every panel should carry the requested value
+    assert panel_thicknesses == {"250", "40"}

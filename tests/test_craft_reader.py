@@ -13,7 +13,7 @@ def _roundtrip(model, mode, tmp_path):
     write_craft(r.panels, craft, mapping_config_path="tools/panel_frame.json")
     plates, skipped = read_plates(craft.read_text())
     assert len(plates) == len(r.panels)
-    assert skipped and skipped[0].startswith("strutCube")
+    assert skipped and skipped[0].startswith("BD.PanelArmor_")  # the root cube
     centroid = np.mean([p.center for p in r.panels], axis=0)
     worst = 0.0
     for pl, p in zip(plates, r.panels):
