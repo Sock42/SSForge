@@ -133,6 +133,10 @@ Settings can be set in `slopforge_config.json`. CLI arguments take precedence ov
 
 `tools/panel_frame.json` controls coordinate system mappings — leave this alone unless you know what you're doing.
 
+### Root part
+
+Every craft's root is a small armour cube: a `BD.PanelArmor` 0.25 × 0.25 m at 250 mm thick, so it paints and behaves like the rest of the hull. Every plate surface-attaches to it. It's placed inside the hull, in the middle of the open space around the craft's centre (between the nearest plates above and below, then side to side, then fore and aft), so it doesn't poke through an internal deck or the floor of a small vehicle. The decompiler recognises it and leaves it out.
+
 ## Editor
 
 ```bash
@@ -168,7 +172,7 @@ python craft_to_obj.py output/tank.craft                 # -> output/tank.obj
 python craft_to_obj.py MyShip.craft -o ship.obj --solid  # plates as thin boxes with real thickness
 ```
 
-Decompiles any KSP craft's BD armour plates (`BD.PanelArmorIsoTri`, the right-triangle `BD.PanelArmorTri`, and `BD.PanelArmor`; SlopForge output or hand-built in the SPH) into an OBJ, one named object per plate, using the exact inverse of the writer's calibrated conventions. It's verified to reproduce SlopForge's own panels to within a few microns, including per-plate thickness. `--surface outer|mid|inner` picks which face of the plate becomes the mesh (outer is where SlopForge put the source surface); `--solid` writes closed boxes instead. Non-armour parts are listed and skipped. Every craft decompiles into the same frame regardless of how its root part is rotated (SlopForge's root is rotated 90° about X, a hand-built craft's root is whatever was placed first): beam along X, length along Y, height along Z, which is what the converter expects back.
+Decompiles any KSP craft's BD armour plates (`BD.PanelArmorIsoTri`, the right-triangle `BD.PanelArmorTri`, and `BD.PanelArmor`; SlopForge output or hand-built in the SPH) into an OBJ, one named object per plate, using the exact inverse of the writer's calibrated conventions. It's verified to reproduce SlopForge's own panels to within a few microns, including per-plate thickness. `--surface outer|mid|inner` picks which face of the plate becomes the mesh (outer is where SlopForge put the source surface); `--solid` writes closed boxes instead. Non-armour parts, and SlopForge's own root cube, are listed and skipped. Every craft decompiles into the same frame regardless of how its root part is rotated (SlopForge's root is rotated 90° about X, a hand-built craft's root is whatever was placed first): beam along X, length along Y, height along Z, which is what the converter expects back.
 
 `BD.PanelArmor`'s mesh origin differs between BD Armory builds: in some the plate is centred on its pivot, in others (the one SlopForge's writer is calibrated for) its centre sits 1 m along local +Z. The reader detects which per craft by checking where the squares' corners meet neighbouring plates and reports it; `--square-pivot centre|edge` overrides. If your own crafts ever decompile with every square shifted, that's the sign your BD build changed and the writer's `SQUARE_CALIBRATION` needs re-probing with `tools/square_calibration.py`.
 

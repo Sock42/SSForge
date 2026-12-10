@@ -65,6 +65,14 @@ def test_grid_one_rectangle_per_cell(tmp_path):
         assert np.allclose(panel.dims, (1, 1, 1))
 
 
+def _hull_parts(txt):
+    """Craft text without the root part (the first PART block, an armour cube)."""
+    lines = txt.splitlines()
+    start = next(i for i, l in enumerate(lines) if l.strip() == "PART")
+    end = next(i for i in range(start + 2, len(lines)) if lines[i] == "}")
+    return "\n".join(lines[:start] + lines[end + 1:])
+
+
 def test_writer_emits_square_parts(tmp_path):
     p = tmp_path / "box.stl"
     trimesh.creation.box(extents=[2, 6, 3]).export(p)
@@ -73,7 +81,7 @@ def test_writer_emits_square_parts(tmp_path):
          "-o", "rect_test.craft", "--merge-rects"],
         cwd=ROOT, check=True, capture_output=True,
     )
-    txt = (ROOT / "output" / "rect_test.craft").read_text()
+    txt = _hull_parts((ROOT / "output" / "rect_test.craft").read_text())
     assert txt.count("part = BD.PanelArmor_") == 6
     assert txt.count("part = BD.PanelArmorIsoTri_") == 0
     dims = sorted(set(re.findall(r"Width = (\S+)\s+scaleneWidth = \S+\s+Length = (\S+)", txt)))
@@ -102,7 +110,7 @@ def test_square_pivot_is_on_edge(tmp_path):
              "-o", "pivot_test.craft", "--merge-rects"],
             cwd=ROOT, check=True, capture_output=True,
         )
-        txt = (ROOT / "output" / "pivot_test.craft").read_text()
+        txt = _hull_parts((ROOT / "output" / "pivot_test.craft").read_text())
         parts = re.findall(
             r"part = BD\.PanelArmor_\d+.*?\n\tpos = ([^\r\n]+).*?\n\trot = ([^\r\n]+).*?Length = (\S+)",
             txt, re.S,

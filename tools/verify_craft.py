@@ -157,16 +157,17 @@ def compare_nodes(
             f"PART count differs (expected {len(exp_parts)}, actual {len(act_parts)})"
         )
 
-    # Optionally align parts by normalized type (e.g., BD.PanelArmorIsoTri_*), then by index
-    def key_for_alignment(n: Node) -> Tuple[int, str, str]:
+    # Optionally align parts by normalized type (e.g., BD.PanelArmorIsoTri_*), then by index.
+    # The root (first PART) always stays first.
+    def key_for_alignment(n: Node, root_part=None) -> Tuple[int, str, str]:
         part = n.kv.get("part", [""])[0]
         # Root-first ordering helper
-        root_rank = 0 if part.startswith("strutCube_") else 1
+        root_rank = 0 if n is root_part else 1
         return (root_rank, normalize_part_id(part), part)
 
     if align_by_type:
-        exp_parts_sorted = sorted(exp_parts, key=key_for_alignment)
-        act_parts_sorted = sorted(act_parts, key=key_for_alignment)
+        exp_parts_sorted = sorted(exp_parts, key=lambda n: key_for_alignment(n, exp_parts[0] if exp_parts else None))
+        act_parts_sorted = sorted(act_parts, key=lambda n: key_for_alignment(n, act_parts[0] if act_parts else None))
     else:
         exp_parts_sorted = exp_parts
         act_parts_sorted = act_parts
