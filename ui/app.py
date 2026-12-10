@@ -53,7 +53,7 @@ with st.sidebar:
 
     st.subheader("Model")
     local = sorted(
-        [p for p in ROOT.iterdir() if p.suffix.lower() in (".obj", ".stl")],
+        [p for d in (ROOT / "models", ROOT) if d.exists() for p in d.iterdir() if p.suffix.lower() in (".obj", ".stl")],
         key=lambda p: p.name.lower(),
     )
     upload = st.file_uploader("Upload an .obj or .stl", type=["obj", "stl"])

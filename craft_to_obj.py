@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Decompile a KSP .craft into an OBJ of its BD armour plates, for Blender.
 
-    python craft_to_obj.py output/MTLB.craft
+    python craft_to_obj.py output/tank.craft
     python craft_to_obj.py "C:/KSP/saves/x/Ships/SPH/MyShip.craft" -o myship.obj --solid
 
 Any craft works, SlopForge output or hand-built. Non-armour parts are skipped.

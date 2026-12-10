@@ -78,7 +78,7 @@ Trimming is a vertex adjustment before panel conversion; the area filter is appl
 
 ### Mirroring (`--mirror`)
 
-For a model that is one half of a symmetric hull (the bundled `hatsub2`/`hatsuf2` are the port half of a destroyer), `--mirror auto` reflects the mesh across its cut plane and welds the seam before anything else runs. That matters more than just doubling the parts: the crease trim then sees the keel as a proper crease across the centreline, rectangles can span it, and every positional edit from the editor (delete, flip, panel, merge...) is reflected so a fix on one side applies to both. The plane is detected as the bounding-box face that the most open-boundary vertices lie on; vertices within 2 cm of it are snapped onto it so the halves meet exactly, and any faces lying in the plane (a closing cap) are dropped rather than ending up back-to-back inside the hull. Name the axis (`--mirror y`) and optionally `--mirror-at 0` if detection picks the wrong plane. In the editor it's the *Mirror half-model* dropdown, which reports the plane it used.
+For a model that is one half of a symmetric hull (a ship modelled port side only, say), `--mirror auto` reflects the mesh across its cut plane and welds the seam before anything else runs. That matters more than just doubling the parts: the crease trim then sees the keel as a proper crease across the centreline, rectangles can span it, and every positional edit from the editor (delete, flip, panel, merge...) is reflected so a fix on one side applies to both. The plane is detected as the bounding-box face that the most open-boundary vertices lie on; vertices within 2 cm of it are snapped onto it so the halves meet exactly, and any faces lying in the plane (a closing cap) are dropped rather than ending up back-to-back inside the hull. Name the axis (`--mirror y`) and optionally `--mirror-at 0` if detection picks the wrong plane. In the editor it's the *Mirror half-model* dropdown, which reports the plane it used.
 
 A full model can be sliced first: `--mirror x --mirror-keep +` (or the *Slice: keep the + side* option under the dropdown) cuts the mesh at the plane (default: the middle of the model along that axis, or `--mirror-at`), keeps that side, and mirrors it. Faces crossing the plane are clipped exactly, so the cut edge lies in the plane and welds cleanly. After the weld, every flat region that straddles the plane is re-triangulated from its outer boundary, so the cut leaves no seam down the middle of a deck or bottom plate (Blender's mirror-and-merge, applied to faces as well as vertices). Creases that genuinely meet at the plane, like a V-bottom at the keel, are separate regions and keep their edge. `mirror_dissolve=False` in `ProcessingOptions` turns it off.
 
@@ -88,7 +88,7 @@ Off by default, because triangular panels can be painted individually and mergin
 
 `--rects auto` re-tessellates flat regions. Connected faces that are truly coplanar (within about 1° and 1 mm, so every crease splits a region) are grouped, and each region is replaced by its largest inscribed rectangle, aligned to the region's longest edge, plus triangles for the leftovers. A hull front modelled as three triangles becomes one square panel and two edge slivers; an L-shaped deck becomes two squares and nothing else. Rectangles are square to the hull by default: aligned with the mesh's principal axes or the plate's own longest edge. Any other direction is only used if its rectangle is at least 25% bigger (`TILT_ADVANTAGE` in `core/rect_decompose.py`), so a plate never comes out on a diagonal for a marginal gain. Where a region already contains triangle pairs that form exact rectangles, the decomposition is only used if it needs no more parts than those pairs would, so Auto doesn't throw away squares that Pairs would have found. Up to three rectangles are carved per region, a region is left alone unless the first rectangle covers `--rect-min-fraction` of it (default 50%), and the result may not add more than two parts. It runs after sharp-crease trimming on the clipped outlines, so rectangles never poke through neighbours. The slivers put extra vertices on shared edges (T-junctions), which BD doesn't care about.
 
-`--rects pairs` (or `--merge-rects`) is the conservative version: any two adjacent coplanar triangles whose union is an exact rectangle (equal diagonals with the same midpoint) become one rectangular `BD.PanelArmor` part instead of two triangles. Parallelograms, trapezoids and neighbouring triangles across a grid line are rejected, so only true rectangles qualify; on a curved hull that's few, on decks, tank hulls and buildings it's most of the model. Faces on sharp creases are excluded (they're being clipped). On the bundled `leahy.obj` it turns 186 triangles into 93 squares.
+`--rects pairs` (or `--merge-rects`) is the conservative version: any two adjacent coplanar triangles whose union is an exact rectangle (equal diagonals with the same midpoint) become one rectangular `BD.PanelArmor` part instead of two triangles. Parallelograms, trapezoids and neighbouring triangles across a grid line are rejected, so only true rectangles qualify; on a curved hull that's few, on decks, tank hulls and buildings it's most of the model. Faces on sharp creases are excluded (they're being clipped).
 
 The square panel's in-game frame was calibrated against BD in KSP 1.12.5: Width and Length are the full side lengths, and the plate's centre sits a constant 1.0 m from the part's pivot along its local Z regardless of size (a 2 m stock model with its origin on one edge, scaled about its centre). The writer compensates. If a future BD version changes this, `tools/square_calibration.py` generates probe crafts (`--tiles` is the quickest) and the numbers live in `SQUARE_CALIBRATION` at the top of `core/craft_writer.py`.
 
@@ -109,6 +109,10 @@ python slopforge.py -i carrier.obj -s 0.3 --scale 5.0 -o carrier.craft
 # Thicker plating (offset adjusts itself)
 python slopforge.py -i tank.obj -s 0.05 --armor-thickness 60 -o heavy_tank.craft
 ```
+
+## Your models
+
+No models are distributed with the repo. Put yours in a `models/` folder at the top of the repo (it's ignored by git, as are `.obj`/`.stl`/`.craft` files in the repo root): the editor and previewer list everything in it, and the command line takes a path as usual (`-i models/tank.obj`).
 
 ## Configuration
 
@@ -160,7 +164,7 @@ Edits are saved as `<model>.edits.json` next to the model and replayed on every 
 ## Craft to Blender (`craft_to_obj.py`)
 
 ```bash
-python craft_to_obj.py output/MTLB.craft                 # -> output/MTLB.obj
+python craft_to_obj.py output/tank.craft                 # -> output/tank.obj
 python craft_to_obj.py MyShip.craft -o ship.obj --solid  # plates as thin boxes with real thickness
 ```
 
@@ -214,7 +218,7 @@ ui/                   # Streamlit previewer: streamlit run ui/app.py
 tools/                # Runtime config and validation
   panel_frame.json    # Coordinate system config (don't touch)
   verify_craft.py     # Craft file validation
-examples/             # Sample OBJ files
+models/               # Your models (not in git)
 docs/                 # Technical documentation
 ```
 
@@ -250,6 +254,8 @@ Fork, make your changes, test against a few different OBJ files, and open a PR. 
 ```bash
 pytest tests/
 ```
+
+`tests/test_synthetic.py` runs everything on a tank hull generated in code (`tests/synth.py`), so the suite needs no model files. Tests against real models are skipped unless the model is in `models/` (or the repo root, or `tests/fixtures/private/`).
 
 ## License
 

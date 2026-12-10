@@ -1,4 +1,5 @@
 """Editor edits replay correctly through the pipeline."""
+from conftest import model
 import sys
 from pathlib import Path
 
@@ -89,11 +90,11 @@ def test_merge_verts(tmp_path):
 
 def test_merge_panels():
     opts = ProcessingOptions(verbose=False, area_threshold=0.05, rect_mode="auto")
-    base = process_mesh_to_panels("MTLB.stl", opts)
+    base = process_mesh_to_panels(model("MTLB.stl"), opts)
     rear = [p for p in base.panels if p.kind == "square" and p.basis[1, 1] > 0.9 and p.center[1] > 5.5]
     assert len(rear) == 2
     keys = [list(plate_key(p)) for p in rear]
-    r = process_mesh_to_panels("MTLB.stl", opts, EditSet([Edit("merge_panels", {"keys": keys})]))
+    r = process_mesh_to_panels(model("MTLB.stl"), opts, EditSet([Edit("merge_panels", {"keys": keys})]))
     merged = [p for p in r.panels if "merged" in p.tags]
     assert len(merged) == 1 and merged[0].kind == "square"
     assert len(r.panels) == len(base.panels) - 1

@@ -1,4 +1,5 @@
 """Craft decompiler: exact inverse of the writer."""
+from conftest import model
 from pathlib import Path
 import numpy as np
 from core.mesh_processor import process_mesh_to_panels, ProcessingOptions
@@ -24,16 +25,16 @@ def _roundtrip(model, mode, tmp_path):
 
 
 def test_roundtrip_triangles_and_squares(tmp_path):
-    assert _roundtrip("MTLB.stl", "auto", tmp_path) < 1e-4
-    assert _roundtrip("hatsub2.stl", "pairs", tmp_path) < 1e-4
+    assert _roundtrip(model("MTLB.stl"), "auto", tmp_path) < 1e-4
+    assert _roundtrip(model("hatsub2.stl"), "pairs", tmp_path) < 1e-4
 
 
 def test_per_plate_thickness_survives(tmp_path):
     from core.edits import EditSet, Edit, plate_key
     opts = ProcessingOptions(verbose=False, area_threshold=0.05)
-    base = process_mesh_to_panels("MTLB.stl", opts)
+    base = process_mesh_to_panels(model("MTLB.stl"), opts)
     k = list(plate_key(base.panels[3]))
-    r = process_mesh_to_panels("MTLB.stl", opts, EditSet([Edit("set_thickness", {"key": k, "mm": 80})]))
+    r = process_mesh_to_panels(model("MTLB.stl"), opts, EditSet([Edit("set_thickness", {"key": k, "mm": 80})]))
     craft = tmp_path / "t.craft"
     write_craft(r.panels, craft, mapping_config_path="tools/panel_frame.json")
     plates, _ = read_plates(craft.read_text())
@@ -42,7 +43,7 @@ def test_per_plate_thickness_survives(tmp_path):
 
 def test_obj_output_reloads(tmp_path):
     import trimesh
-    r = process_mesh_to_panels("MTLB.stl", ProcessingOptions(verbose=False, area_threshold=0.05, rect_mode="auto"))
+    r = process_mesh_to_panels(model("MTLB.stl"), ProcessingOptions(verbose=False, area_threshold=0.05, rect_mode="auto"))
     craft = tmp_path / "o.craft"
     write_craft(r.panels, craft, mapping_config_path="tools/panel_frame.json")
     c = craft_to_obj(craft, tmp_path / "o.obj")
@@ -65,7 +66,7 @@ def test_hand_built_craft_right_triangles_and_centred_squares():
     on its pivot: the reader must detect that (not the 1 m convention the
     writer uses) and handle BD.PanelArmorTri."""
     from core.craft_reader import read_plates_info
-    text = Path("tests/fixtures/jeanbart_armour.craft").read_text(encoding="utf-8")
+    text = Path(model("jeanbart_armour.craft", "_JeanBart.craft", "JeanBart.craft")).read_text(encoding="utf-8")
     plates, skipped, info = read_plates_info(text)
     kinds = {k: sum(p.kind == k for p in plates) for k in ("triangle", "right", "square")}
     assert kinds == {"triangle": 6, "right": 70, "square": 121}

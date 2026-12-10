@@ -74,8 +74,11 @@ class ExportRequest(ConvertRequest):
     name: str = "output.craft"
 
 
+MODELS = ROOT / "models"
+
+
 def _resolve_model(name: str) -> Path:
-    for base in (ROOT, UPLOADS):
+    for base in (MODELS, ROOT, UPLOADS):
         p = base / Path(name).name
         if p.exists() and p.suffix.lower() in (".obj", ".stl"):
             return p
@@ -112,7 +115,7 @@ def index():
 
 @app.get("/api/models")
 def models():
-    local = sorted(p.name for p in ROOT.iterdir() if p.suffix.lower() in (".obj", ".stl"))
+    local = sorted({p.name for d in (MODELS, ROOT) if d.exists() for p in d.iterdir() if p.suffix.lower() in (".obj", ".stl")})
     up = sorted(p.name for p in UPLOADS.iterdir() if p.suffix.lower() in (".obj", ".stl"))
     return {"models": local + [u for u in up if u not in local]}
 

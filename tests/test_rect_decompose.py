@@ -1,5 +1,6 @@
 """Flat-region decomposition: largest inscribed rectangle plus slivers, exact
 area coverage, and the region grouping splitting at creases."""
+from conftest import model
 import numpy as np
 import trimesh
 from shapely.geometry import Polygon
@@ -51,7 +52,7 @@ def test_regions_split_at_creases(tmp_path):
 
 
 def test_pipeline_auto_mode():
-    r = process_mesh_to_panels("MTLB.stl", ProcessingOptions(verbose=False, area_threshold=0.05, rect_mode="auto"))
+    r = process_mesh_to_panels(model("MTLB.stl"), ProcessingOptions(verbose=False, area_threshold=0.05, rect_mode="auto"))
     assert r.stats["regions_decomposed"] >= 1
     rects = [p for p in r.panels if p.kind == "square" and "rect" in p.tags]
     assert rects and all("region" in p.meta for p in rects)
@@ -60,7 +61,7 @@ def test_pipeline_auto_mode():
 
 
 def test_alignment_picks_upright_rectangle_on_rear_halves():
-    r = process_mesh_to_panels("MTLB.stl", ProcessingOptions(verbose=False, area_threshold=0.05, rect_mode="auto"))
+    r = process_mesh_to_panels(model("MTLB.stl"), ProcessingOptions(verbose=False, area_threshold=0.05, rect_mode="auto"))
     rear = [p for p in r.panels if p.kind == "square" and p.basis[1, 1] > 0.9 and p.center[1] > 5.5]
     assert rear
     for p in rear:
@@ -74,7 +75,7 @@ def test_blender_obj_glacis_square_to_hull():
     front glacis is a trapezoid of three triangles; it must weld into one
     region and decompose into the hull-square rectangle on its bottom edge
     plus two side slivers, never a tilted rectangle."""
-    r = process_mesh_to_panels("tests/fixtures/MTLB_blender.obj", ProcessingOptions(
+    r = process_mesh_to_panels(model("MTLB_blender.obj", "MTLB.obj"), ProcessingOptions(
         verbose=False, area_threshold=0.05, rect_mode="auto", orient_up="+y", orient_forward="-z"))
     gl_n = np.array([0, -0.169, 0.986])
     glacis = [p for p in r.panels if p.kind == "square" and np.dot(p.basis[:, 1], gl_n) > 0.999]
@@ -103,5 +104,5 @@ def test_blender_obj_glacis_square_to_hull():
 
 def test_obj_seams_are_welded():
     from core.importer import load_mesh
-    m = load_mesh("tests/fixtures/MTLB_blender.obj").mesh
+    m = load_mesh(model("MTLB_blender.obj", "MTLB.obj")).mesh
     assert len(m.vertices) == 52

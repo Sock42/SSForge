@@ -1,3 +1,4 @@
+from conftest import model
 import numpy as np
 from core.mesh_processor import process_mesh_to_panels, ProcessingOptions
 from core.edits import EditSet, Edit, plate_key
@@ -6,14 +7,14 @@ from core.importer import load_mesh
 
 
 def test_detects_centreline_on_half_hull():
-    for f in ("hatsub2.stl", "hatsuf2.stl"):
+    for f in (model("hatsub2.stl"), model("hatsuf2.stl")):
         mp = detect_mirror_plane(load_mesh(f).mesh)
         assert mp is not None and mp.name == "y" and abs(mp.value) < 0.03
 
 
 def test_mirror_doubles_and_welds():
-    half = process_mesh_to_panels("hatsuf2.stl", ProcessingOptions(verbose=False, area_threshold=0.05))
-    full = process_mesh_to_panels("hatsuf2.stl", ProcessingOptions(verbose=False, area_threshold=0.05, mirror="auto"))
+    half = process_mesh_to_panels(model("hatsuf2.stl"), ProcessingOptions(verbose=False, area_threshold=0.05))
+    full = process_mesh_to_panels(model("hatsuf2.stl"), ProcessingOptions(verbose=False, area_threshold=0.05, mirror="auto"))
     # roughly doubled (seam dissolve may merge a few across the centreline)
     assert 1.8 * len(half.panels) <= len(full.panels) <= 2 * len(half.panels)
     ys = np.array([p.center[1] for p in full.panels])
@@ -29,17 +30,17 @@ def test_mirror_doubles_and_welds():
 
 def test_edits_reflect():
     opts = ProcessingOptions(verbose=False, area_threshold=0.05, mirror="auto")
-    half = process_mesh_to_panels("hatsuf2.stl", ProcessingOptions(verbose=False, area_threshold=0.05))
-    full = process_mesh_to_panels("hatsuf2.stl", opts)
+    half = process_mesh_to_panels(model("hatsuf2.stl"), ProcessingOptions(verbose=False, area_threshold=0.05))
+    full = process_mesh_to_panels(model("hatsuf2.stl"), opts)
     # pick a plate well away from the centreline so it and its twin both exist
     cand = max(half.panels, key=lambda p: p.center[1])
     k = list(plate_key(cand))
-    r = process_mesh_to_panels("hatsuf2.stl", opts, EditSet([Edit("delete_plate", {"key": k})]))
+    r = process_mesh_to_panels(model("hatsuf2.stl"), opts, EditSet([Edit("delete_plate", {"key": k})]))
     assert len(full.panels) - len(r.panels) == 2
 
 
 def test_slice_and_mirror_full_model():
-    r = process_mesh_to_panels("MTLB.stl", ProcessingOptions(verbose=False, area_threshold=0.05, mirror="x", mirror_keep="+"))
+    r = process_mesh_to_panels(model("MTLB.stl"), ProcessingOptions(verbose=False, area_threshold=0.05, mirror="x", mirror_keep="+"))
     mid = r.mirror_plane.value
     xs = np.array([p.center[0] for p in r.panels])
     # balanced, allowing for triangles that straddle the dissolved seam
@@ -51,8 +52,8 @@ def test_slice_and_mirror_full_model():
 
 
 def test_seam_dissolved_on_flat_regions():
-    a = process_mesh_to_panels("MTLB.stl", ProcessingOptions(verbose=False, area_threshold=0.05, mirror="x", mirror_keep="+", mirror_dissolve=False))
-    b = process_mesh_to_panels("MTLB.stl", ProcessingOptions(verbose=False, area_threshold=0.05, mirror="x", mirror_keep="+"))
+    a = process_mesh_to_panels(model("MTLB.stl"), ProcessingOptions(verbose=False, area_threshold=0.05, mirror="x", mirror_keep="+", mirror_dissolve=False))
+    b = process_mesh_to_panels(model("MTLB.stl"), ProcessingOptions(verbose=False, area_threshold=0.05, mirror="x", mirror_keep="+"))
     mid = b.mirror_plane.value
 
     def seam_faces(res):

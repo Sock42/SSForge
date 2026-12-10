@@ -9,6 +9,15 @@ venv/
 output/*
 !output/.gitkeep
 
+# Models are not distributed with the repo: keep yours in models/ (the
+# editor, previewer and tests all look there) or the repo root.
+models/
+/*.obj
+/*.stl
+/*.mtl
+/*.craft
+tests/fixtures/private/
+
 # Per-model editor edits (personal, regenerate from the editor)
 *.edits.json
 
