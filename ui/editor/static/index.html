@@ -1,0 +1,899 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SlopForge editor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #14171A; --panel: #1B1F23; --line: #2A2F35; --text: #E4E7EA; --muted: #9AA3AC;
+    --brass: #B8944F; --steel: #8E949B; --orange: #E5762D; --teal: #3FA7B5; --red: #D9534F;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #app { display: grid; grid-template-columns: 300px 1fr; grid-template-rows: 100%; height: 100%; }
+  aside { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 14px 16px 24px; }
+  main { position: relative; min-width: 0; }
+  canvas { display: block; width: 100%; height: 100%; }
+  h1 { font-size: 18px; margin: 0 0 2px; font-weight: 600; letter-spacing: .01em; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 18px 0 8px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 3px; }
+  input[type=range] { width: 100%; accent-color: var(--brass); }
+  select, input[type=text] { width: 100%; background: #0F1215; color: var(--text); border: 1px solid var(--line);
+    border-radius: 5px; padding: 6px 8px; font: inherit; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { flex: 1; }
+  .val { font-family: ui-monospace, Menlo, monospace; color: var(--text); font-size: 12px; text-align: right; flex: 0 0 52px; }
+  .toggle { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; cursor: pointer; }
+  .toggle input { accent-color: var(--brass); }
+  button { background: #22272D; color: var(--text); border: 1px solid var(--line); border-radius: 5px;
+    padding: 7px 10px; font: inherit; cursor: pointer; }
+  button:hover { border-color: #3A4149; }
+  button.primary { background: var(--brass); color: #1A1408; border-color: var(--brass); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .tools button { text-align: left; padding: 8px 10px; }
+  .tools button.active { border-color: var(--brass); background: #2B2718; color: #F1E3BE; }
+  .tools button kbd { float: right; color: var(--muted); font: 11px ui-monospace, monospace; }
+  .tgroup { grid-column: span 2; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 6px 0 -2px; }
+  .tgroup:first-child { margin-top: 0; }
+  #toolbox { margin-top: 10px; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; background: #171B1F; }
+  #toolName { font-weight: 600; font-size: 13px; margin-bottom: 2px; }
+  #toolbox .sub { margin-bottom: 6px; }
+  .topt { display: none; margin-top: 6px; }
+  .topt.on { display: block; }
+  #hint { position: absolute; left: 14px; bottom: 12px; background: rgba(20,23,26,.85); border: 1px solid var(--line);
+    border-radius: 6px; padding: 8px 12px; font-size: 13px; color: var(--text); max-width: 60%; pointer-events: none; }
+  #stats { position: absolute; left: 14px; top: 12px; display: flex; gap: 8px; pointer-events: none; }
+  .stat { background: rgba(27,31,35,.9); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; min-width: 88px; }
+  .stat b { display: block; font: 600 18px ui-monospace, Menlo, monospace; }
+  .stat span { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  #stale { position: absolute; right: 14px; top: 12px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--orange); background: rgba(27,31,35,.9); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+  #legend { position: absolute; right: 14px; bottom: 12px; font-size: 12px; color: var(--muted); pointer-events: none; }
+  #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 5px 0 12px; vertical-align: -1px; }
+  #edits { list-style: none; padding: 0; margin: 0; max-height: 220px; overflow-y: auto; border: 1px solid var(--line); border-radius: 5px; }
+  #edits li { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--line); font-size: 12px; }
+  #edits li:last-child { border-bottom: 0; }
+  #edits li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #edits li button { padding: 1px 6px; font-size: 11px; }
+  #edits .empty { color: var(--muted); padding: 8px; }
+  .tag { font-size: 10px; padding: 1px 5px; border-radius: 3px; background: #2A2F35; color: var(--muted); }
+  #busy { position: absolute; inset: 0; background: rgba(20,23,26,.35); display: none; }
+  #busy.on { display: block; }
+  .err { color: #F0A0A0; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <h1>SlopForge</h1>
+    <div class="sub">Edit the plates, not the mesh. Every change replays on re-conversion.</div>
+
+    <h2>Model</h2>
+    <select id="model"></select>
+    <div class="row" style="margin-top:6px">
+      <input type="file" id="file" accept=".obj,.stl" style="display:none">
+      <button id="uploadBtn">Upload .obj / .stl</button>
+      <input type="file" id="craftFile" accept=".craft" style="display:none">
+      <button id="importCraftBtn" title="Decompile a KSP craft's BD armour plates into a mesh">Import .craft</button>
+    </div>
+    <div class="sub" id="importMsg"></div>
+    <label>Orientation of this model</label>
+    <div class="row">
+      <select id="orientUp"><option value="+z">Up: +Z</option><option value="-z">Up: −Z</option><option value="+y">Up: +Y</option><option value="-y">Up: −Y</option><option value="+x">Up: +X</option><option value="-x">Up: −X</option></select>
+      <select id="orientFwd"><option value="+y">Forward: +Y</option><option value="-y">Forward: −Y</option><option value="+x">Forward: +X</option><option value="-x">Forward: −X</option><option value="+z">Forward: +Z</option><option value="-z">Forward: −Z</option></select>
+    </div>
+    <div class="sub">SlopForge's frame is Z up, Y forward. Pick which of the model's axes those are; it's rotated to match before conversion. (Blender exports are often Y up.)</div>
+
+    <h2>Settings</h2>
+    <label>Minimum triangle area (-s) <span class="val" id="minAreaV"></span></label>
+    <input type="range" id="minArea" min="0" max="9" step="1" value="5">
+    <label>Scale (--scale) <span class="val" id="scaleV"></span></label>
+    <input type="range" id="scale" min="0.1" max="10" step="0.1" value="1">
+    <label>Armour thickness, mm (--armor-thickness) <span class="val" id="thickV"></span></label>
+    <input type="range" id="thick" min="5" max="200" step="5" value="25">
+    <label class="toggle"><input type="checkbox" id="flush" checked> Flush outer face</label>
+    <label class="toggle"><input type="checkbox" id="trim" checked> Trim sharp creases</label>
+    <label>Square panels (--rects)</label>
+    <select id="rects">
+      <option value="off">Off: triangles only</option>
+      <option value="pairs">Pairs: exact rectangles only</option>
+      <option value="auto">Auto: largest rectangle per flat region</option>
+    </select>
+    <label>Auto: rectangle must cover at least <span class="val" id="rectFracV"></span></label>
+    <input type="range" id="rectFrac" min="0.3" max="0.9" step="0.05" value="0.5">
+    <label>Mirror half-model (--mirror)</label>
+    <div class="row">
+      <select id="mirror">
+        <option value="off">Off</option>
+        <option value="auto">Auto: detect the cut plane</option>
+        <option value="x">Across X</option>
+        <option value="y">Across Y</option>
+        <option value="z">Across Z</option>
+      </select>
+      <input type="text" id="mirrorAt" placeholder="plane (auto)" style="flex:0 0 90px">
+    </div>
+    <div class="row" style="margin-top:6px">
+      <select id="mirrorKeep">
+        <option value="">Use the model as a half</option>
+        <option value="+">Slice: keep the + side, mirror it</option>
+        <option value="-">Slice: keep the − side, mirror it</option>
+      </select>
+    </div>
+    <div class="sub" id="mirrorInfo"></div>
+
+    <h2>Tools</h2>
+    <div class="tools">
+      <div class="tgroup">Plates</div>
+      <button data-tool="select" class="active">Select <kbd>1</kbd></button>
+      <button data-tool="delete">Delete <kbd>2</kbd></button>
+      <button data-tool="flipside">Flip side <kbd>3</kbd></button>
+      <button data-tool="thickness">Thickness <kbd>4</kbd></button>
+      <div class="tgroup">Creases</div>
+      <button data-tool="crease">Crease <kbd>C</kbd></button>
+      <div class="tgroup">Vertices</div>
+      <button data-tool="move">Move <kbd>5</kbd></button>
+      <button data-tool="mergeverts">Merge <kbd>6</kbd></button>
+      <div class="tgroup">Panels</div>
+      <button data-tool="quad">From verts <kbd>7</kbd></button>
+      <button data-tool="rectangulate">Rectangulate <kbd>8</kbd></button>
+      <button data-tool="quadmerge">Quad merge <kbd>9</kbd></button>
+    </div>
+    <div id="toolbox">
+      <div id="toolName"></div>
+      <div id="toolDesc" class="sub"></div>
+      <div id="opt-quad" class="topt">
+        <label class="toggle"><input type="radio" name="fillmode" value="flush" checked> Panel, close leftovers with triangles</label>
+        <label class="toggle"><input type="radio" name="fillmode" value="exact"> Panel only, nothing else</label>
+        <label class="toggle"><input type="radio" name="fillmode" value="mesh"> Mesh faces, let the pipeline plate them</label>
+        <div class="row" style="margin-top:8px">
+          <button id="fillGo" disabled>Make panel</button>
+          <button id="rect3Go" disabled title="Middle click is the corner">Rect from 3 <kbd>R</kbd></button>
+        </div>
+      </div>
+      <div id="opt-thickness" class="topt">
+        <div class="row"><label style="margin:0; flex:0 0 auto">mm</label><input type="text" id="thickMm" placeholder="global" style="flex:0 0 80px"><span class="sub" style="margin:0">Empty = back to the global thickness</span></div>
+      </div>
+      <div id="opt-mergeverts" class="topt">
+        <div class="row"><button id="mergeFirst" disabled>At first</button><button id="mergeLast" disabled>At last</button><button id="mergeCenter" disabled>At centre</button></div>
+      </div>
+      <div id="opt-quadmerge" class="topt">
+        <div class="row"><button id="qmGo" disabled>Merge into one panel <kbd>Enter</kbd></button></div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button id="undo">Undo <kbd>Z</kbd></button>
+      <button id="recompute" class="primary">Recompute <kbd style="color:#3a2e10">Space</kbd></button>
+      <label class="toggle" style="flex:0 0 auto; margin:0"><input type="checkbox" id="auto" checked> Auto</label>
+    </div>
+
+    <h2>Edits <span class="tag" id="editCount">0</span></h2>
+    <ul id="edits"><li class="empty">No edits yet.</li></ul>
+    <div class="sub" style="margin-top:6px">Saved next to the model as <code id="editsFile">…</code></div>
+
+    <h2>View</h2>
+    <label class="toggle"><input type="checkbox" id="ghost" checked> Source mesh ghost</label>
+    <label class="toggle"><input type="checkbox" id="seams" checked> Plate edges</label>
+    <label class="toggle"><input type="checkbox" id="creasesOn" checked> Sharp creases</label>
+    <label class="toggle"><input type="checkbox" id="zup" checked> Z is up</label>
+
+    <h2>Export</h2>
+    <input type="text" id="craftName" value="output.craft">
+    <div class="row" style="margin-top:8px">
+      <button id="export" class="primary">Write craft</button>
+      <button id="exportObj" title="The plates as an OBJ, one object per plate, for Blender">Save OBJ</button>
+    </div>
+    <div class="sub" id="exportMsg" style="margin-top:6px"></div>
+    <div class="err" id="err"></div>
+  </aside>
+  <main>
+    <canvas id="c"></canvas>
+    <div id="stats"></div>
+    <div id="stale" style="display:none">stale — recompute</div>
+    <div id="hint">Loading…</div>
+    <div id="legend"><i style="background:#8E949B"></i>triangle<i style="background:#B8944F"></i>square<i style="background:#AEB4BA"></i>sliver<i style="background:#E5762D"></i>trimmed<i style="background:#3FA7B5;opacity:.6"></i>source mesh<i style="background:#F2C14E"></i>sharp crease</div>
+    <div id="busy"></div>
+  </main>
+</div>
+
+<script type="importmap">{"imports":{"three":"/static/vendor/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from '/static/vendor/OrbitControls.js';
+import { TransformControls } from '/static/vendor/TransformControls.js';
+
+// ------------------------------------------------------------------ state
+const AREA_STEPS = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0];
+const COL = { triangle: 0x8E949B, square: 0xB8944F, trimmed: 0xE5762D, forced: 0xD1AE63, sliver: 0xAEB4BA,
+              hover: 0xFFFFFF, sel: 0xF2C14E, crease: 0xF2C14E, flipped: 0x3FA7B5, skipped: 0x666B70,
+              vertex: 0xE4E7EA, vsel: 0xF2C14E };
+const S = {
+  model: null, geo: null, stale: false,
+  edits: [], tool: 'select', hoverPlate: -1, selPlate: -1,
+  pendingPair: [], pickedVerts: [], grab: null, busy: false, timer: null,
+};
+const $ = (id) => document.getElementById(id);
+
+// ------------------------------------------------------------------ three
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x14171A);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 5000);
+camera.up.set(0, 0, 1);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.zoomSpeed = 0.8;
+
+// Move-vertex gizmo: a three-axis manipulator attached to an invisible
+// handle at the grabbed vertex. Drag an arrow (or a plane square) to move
+// along that axis; the vertex marker follows live; releasing commits an edit.
+const gizmoTarget = new THREE.Object3D();
+scene.add(gizmoTarget);
+const gizmo = new TransformControls(camera, canvas);
+gizmo.setMode('translate'); gizmo.setSpace('world'); gizmo.size = 0.8;
+gizmo.attach(gizmoTarget); gizmo.visible = false; gizmo.enabled = false;
+scene.add(gizmo);
+gizmo.addEventListener('dragging-changed', (e) => { controls.enabled = !e.value; });
+gizmo.addEventListener('objectChange', () => {
+  if (!S.grab || !G.verts) return;
+  const p = gizmoTarget.position;
+  S.grab.to = [p.x, p.y, p.z];
+  const ex = isExtraVert(S.grab.index);
+  const pos = (ex ? G.verts2 : G.verts).geometry.attributes.position;
+  pos.setXYZ(ex ? S.grab.index - S.meshVertCount : S.grab.index, p.x, p.y, p.z); pos.needsUpdate = true;
+  hint(`Moving to ${fmt(S.grab.to)} — release to commit, Esc to cancel.`);
+});
+gizmo.addEventListener('mouseUp', () => {
+  if (!S.grab) return;
+  const g = S.grab;
+  if (dist(g.from, g.to) < 1e-6) return;
+  // Snap to a nearby vertex on release (merge-by-distance)
+  const [sx, sy] = projectToScreen(g.to); let best = 12, bi = -1;
+  const total = S.meshVertCount + S.extra.length;
+  for (let i = 0; i < total; i++) {
+    if (i === g.index) continue;
+    const [x, y] = projectToScreen(vertexPos(i));
+    const d = Math.hypot(x - sx, y - sy); if (d < best) { best = d; bi = i; }
+  }
+  const snapped = bi >= 0; if (snapped) g.to = vertexPos(bi);
+  releaseGizmo();
+  if (isExtraVert(g.index)) {
+    // A panel corner: rewrite the panel's edit with the corner moved. The
+    // panel becomes exact (its corners are now hand-placed).
+    const x = S.extra[g.index - S.meshVertCount];
+    const plate = S.geo.plates[x.plate];
+    const ed = S.edits[plate.edit_index];
+    if (ed && ed.op === 'quad_panel') {
+      const pts = plate.outline.map(c => c.slice());
+      pts[x.corner] = g.to;
+      ed.data = { ...ed.data, points: pts, exact: true, close: ed.data.close !== undefined ? ed.data.close : !ed.data.exact };
+      ed.label = (ed.label || '') + ' (corner moved)';
+      renderEdits(); saveEdits(); afterEditChange();
+    }
+    return;
+  }
+  addEdit('move_vertex', { from: g.from, to: g.to }, `${fmt(g.from)} → ${fmt(g.to)}${snapped ? ' (merged)' : ''}`);
+});
+function grabVertex(vi) {
+  S.grab = { index: vi, from: vertexPos(vi), to: vertexPos(vi) };
+  gizmoTarget.position.set(...S.grab.from);
+  gizmo.visible = true; gizmo.enabled = true;
+  recolorVerts(); hint('Drag an arrow to move along that axis, or a square to move in a plane. Release to commit, Esc to cancel.');
+}
+function releaseGizmo() {
+  S.grab = null; gizmo.visible = false; gizmo.enabled = false; controls.enabled = true;
+  recolorVerts();
+}
+
+// Zoom is handled here, not by OrbitControls: a fixed step per wheel notch
+// regardless of mouse/trackpad delta size, a cap on bursts, and smoothing so
+// the camera glides. Zooming in heads for the plate under the cursor and
+// stops short of it (or toward the orbit target if the cursor is over
+// nothing); zooming out backs off along the view axis, keeping the target.
+controls.enableZoom = false;
+const ZOOM = { pending: 0, dir: new THREE.Vector3(), limit: Infinity, toCursor: false };
+canvas.addEventListener('wheel', (e) => {
+  if (!G.plates) return;
+  e.preventDefault();
+  let d = e.deltaY;
+  if (e.deltaMode === 1) d *= 33; else if (e.deltaMode === 2) d *= 300;
+  const notch = Math.max(-1, Math.min(1, d / 100));   // one notch = ±1
+  const step = -notch * 0.12;                          // 12% per notch (log space)
+  if (Math.sign(step) !== Math.sign(ZOOM.pending)) ZOOM.pending = 0;
+  ZOOM.pending = Math.max(-0.5, Math.min(0.5, ZOOM.pending + step));
+  if (step > 0) {
+    setMouse(e);
+    const hit = raycaster.intersectObject(G.plates, false)[0];
+    if (hit) { ZOOM.toCursor = true; ZOOM.dir.copy(raycaster.ray.direction); ZOOM.limit = Math.max(0, hit.distance - baseMin * 3); }
+    else { ZOOM.toCursor = false; ZOOM.limit = Infinity; }
+  }
+}, { passive: false });
+function applyZoom() {
+  if (Math.abs(ZOOM.pending) < 1e-4) { ZOOM.pending = 0; return; }
+  const f = ZOOM.pending * 0.18; ZOOM.pending -= f;      // ease toward the requested zoom
+  const view = controls.target.clone().sub(camera.position);
+  const radius = view.length(); view.normalize();
+  if (f > 0) {
+    let move = radius * (1 - Math.exp(-f));
+    if (ZOOM.toCursor) {
+      move = Math.min(move, ZOOM.limit); ZOOM.limit -= move;
+      camera.position.addScaledVector(ZOOM.dir, move);
+      const newRadius = Math.max(baseMin, radius - move);
+      controls.target.copy(camera.position).addScaledVector(view, newRadius);
+    } else {
+      const newRadius = Math.max(baseMin * 15, radius - move);
+      camera.position.copy(controls.target).addScaledVector(view, -newRadius);
+    }
+  } else {
+    const newRadius = Math.min(controls.maxDistance, radius * Math.exp(-f));
+    camera.position.copy(controls.target).addScaledVector(view, -newRadius);
+  }
+}
+canvas.addEventListener('dblclick', (e) => {
+  if (!G.plates) return;
+  setMouse(e);
+  const hit = raycaster.intersectObject(G.plates, false)[0];
+  if (!hit) return;
+  const offset = camera.position.clone().sub(controls.target);
+  controls.target.copy(hit.point);
+  camera.position.copy(hit.point).add(offset);
+});
+let baseMin = 0.01;
+scene.add(new THREE.HemisphereLight(0xDDE4EA, 0x2A2F35, 0.9));
+const key = new THREE.DirectionalLight(0xFFFFFF, 0.9); key.position.set(3, -4, 6); scene.add(key);
+const fill = new THREE.DirectionalLight(0xFFFFFF, 0.35); fill.position.set(-4, 3, -2); scene.add(fill);
+
+const G = { plates: null, seams: null, ghost: null, creases: null, verts: null, verts2: null, sel: null, ghostLine: null };
+const raycaster = new THREE.Raycaster();
+raycaster.params.Line.threshold = 0.03;
+raycaster.params.Points.threshold = 0.05;
+const mouse = new THREE.Vector2();
+
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== w * renderer.getPixelRatio() || canvas.height !== h * renderer.getPixelRatio()) {
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+}
+function animate() { resize(); applyZoom(); controls.update(); renderer.render(scene, camera); requestAnimationFrame(animate); }
+animate();
+
+// ------------------------------------------------------------------ settings
+function settings() {
+  return {
+    min_area: AREA_STEPS[+$('minArea').value], scale: +$('scale').value, thickness_mm: +$('thick').value,
+    flush: $('flush').checked, trim: $('trim').checked, merge: $('rects').value !== 'off',
+    rects: $('rects').value, rect_min_fraction: +$('rectFrac').value,
+    mirror: $('mirror').value, mirror_at: $('mirrorAt').value.trim() === '' ? null : +$('mirrorAt').value,
+    mirror_keep: $('mirrorKeep').value || null,
+    orient_up: $('orientUp').value, orient_forward: $('orientFwd').value,
+  };
+}
+function syncLabels() {
+  $('minAreaV').textContent = AREA_STEPS[+$('minArea').value];
+  $('scaleV').textContent = (+$('scale').value).toFixed(1) + '×';
+  $('thickV').textContent = $('thick').value + ' mm';
+  $('rectFracV').textContent = Math.round($('rectFrac').value * 100) + '% of the region';
+  $('rectFrac').disabled = $('rects').value !== 'auto';
+  $('mirrorKeep').disabled = $('mirror').value === 'off';
+  if ($('orientUp').value[1] === $('orientFwd').value[1]) { $('err').textContent = 'Up and forward cannot be the same axis.'; } else if ($('err').textContent.startsWith('Up and forward')) $('err').textContent = '';
+  if ($('mirrorKeep').value && $('mirror').value === 'auto') $('mirror').value = 'y';
+  $('trim').disabled = !$('flush').checked;
+}
+for (const id of ['minArea', 'scale', 'thick', 'rectFrac']) $(id).addEventListener('input', () => { syncLabels(); scheduleConvert(); });
+for (const id of ['flush', 'trim', 'rects', 'mirror', 'mirrorAt', 'mirrorKeep', 'orientUp', 'orientFwd']) $(id).addEventListener('change', () => { syncLabels(); scheduleConvert(); });
+$('ghost').addEventListener('change', () => { if (G.ghost) G.ghost.visible = $('ghost').checked; });
+$('seams').addEventListener('change', () => { if (G.seams) G.seams.visible = $('seams').checked; });
+$('creasesOn').addEventListener('change', () => { if (G.creases) G.creases.visible = $('creasesOn').checked; });
+$('zup').addEventListener('change', () => { camera.up.set(0, $('zup').checked ? 0 : 1, $('zup').checked ? 1 : 0); frameAll(); });
+syncLabels();
+
+// ------------------------------------------------------------------ api
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error(await r.text());
+  return r;
+}
+async function loadModels() {
+  const { models } = await (await api('/api/models')).json();
+  const sel = $('model'); sel.innerHTML = '';
+  for (const m of models) { const o = document.createElement('option'); o.value = o.textContent = m; sel.appendChild(o); }
+  if (models.length) await selectModel(models[0]);
+  else hint('Put an .obj or .stl in the project folder, or upload one.');
+}
+async function selectModel(name) {
+  S.model = name; $('model').value = name;
+  $('craftName').value = name.replace(/\.(obj|stl)$/i, '') + '.craft';
+  $('editsFile').textContent = name.replace(/\.(obj|stl)$/i, '') + '.edits.json';
+  S.edits = (await (await api('/api/edits?model=' + encodeURIComponent(name))).json()).edits || [];
+  renderEdits();
+  await convert(true);
+}
+$('model').addEventListener('change', (e) => selectModel(e.target.value));
+$('uploadBtn').addEventListener('click', () => $('file').click());
+$('importCraftBtn').addEventListener('click', () => $('craftFile').click());
+$('craftFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  $('importMsg').textContent = 'Decompiling…';
+  try {
+    const fd = new FormData(); fd.append('file', f);
+    const r = await (await api('/api/import_craft', { method: 'POST', body: fd })).json();
+    const sq = r.squares ? ` Square pivot: centre ${r.square_centre_m} m from pivot (${Object.keys(r.square_fit || {}).length ? 'detected' : 'default'}).` : '';
+    $('importMsg').textContent = `${r.plates} plates (${r.triangles - (r.right_triangles || 0)} iso/scalene, ${r.right_triangles || 0} right triangles, ${r.squares} squares)${r.skipped_parts.length ? `, ${r.skipped_parts.length} non-armour parts skipped` : ''}.${sq} These plates are already placed: consider turning off Trim sharp creases and using Pairs for square panels.`;
+    await loadModels(); await selectModel(r.model);
+  } catch (err) { $('importMsg').textContent = ''; $('err').textContent = String(err.message || err); }
+  e.target.value = '';
+});
+$('exportObj').addEventListener('click', async () => {
+  $('exportMsg').textContent = 'Writing OBJ…';
+  try {
+    const body = JSON.stringify({ model: S.model, settings: settings(), edits: { edits: S.edits }, name: $('craftName').value });
+    const r = await api('/api/export_obj', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    const blob = await r.blob(); const a = document.createElement('a');
+    const nm = $('craftName').value.replace(/\.craft$/i, '') + '.obj';
+    a.href = URL.createObjectURL(blob); a.download = nm; a.click();
+    $('exportMsg').textContent = 'Saved to ' + (r.headers.get('X-Saved-To') || 'output/') + ' and downloaded. Import it in Blender (File → Import → Wavefront).';
+  } catch (e) { $('exportMsg').textContent = ''; $('err').textContent = String(e.message || e); }
+});
+$('file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const fd = new FormData(); fd.append('file', f);
+  const { model } = await (await api('/api/upload', { method: 'POST', body: fd })).json();
+  await loadModels(); await selectModel(model);
+});
+
+async function convert(frame) {
+  if (!S.model) return;
+  setBusy(true); $('err').textContent = '';
+  try {
+    const body = JSON.stringify({ model: S.model, settings: settings(), edits: { edits: S.edits } });
+    S.geo = await (await api('/api/convert', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).json();
+    S.stale = false;
+    buildScene(); renderStats(); renderStale(); if (frame) frameAll();
+  } catch (e) { $('err').textContent = String(e.message || e); }
+  setBusy(false);
+}
+function renderStale() { $('stale').style.display = S.stale ? 'block' : 'none'; }
+$('recompute').addEventListener('click', () => convert(false));
+// Settings changes invalidate both views
+function scheduleConvert() { clearTimeout(S.timer); S.timer = setTimeout(() => convert(false), 250); }
+function setBusy(b) { S.busy = b; $('busy').classList.toggle('on', b); }
+
+// ------------------------------------------------------------------ scene build
+function plateColor(p) {
+  if (p.tags.includes('trimmed')) return COL.trimmed;
+  if (p.tags.includes('forced')) return COL.forced;
+  if (p.tags.includes('sliver')) return COL.sliver;
+  if (p.tags.includes('quad') || p.tags.includes('merged')) return p.kind === 'square' ? COL.square : COL.forced;
+  return p.kind === 'square' ? COL.square : COL.triangle;
+}
+function buildScene() {
+  for (const k of Object.keys(G)) if (G[k]) { scene.remove(G[k]); G[k].geometry?.dispose?.(); G[k].children?.forEach(ch => ch.geometry?.dispose?.()); G[k] = null; }
+  const g = S.geo;
+
+  // plates
+  let geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(g.positions, 3));
+  geom.setIndex(g.indices);
+  geom = geom.toNonIndexed();
+  const n = geom.attributes.position.count;
+  const col = new Float32Array(n * 3);
+  geom.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geom.computeVertexNormals();
+  G.plates = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .75, metalness: .15, side: THREE.DoubleSide }));
+  scene.add(G.plates);
+  recolor();
+
+  // seams
+  const sp = [];
+  for (const p of g.plates) for (let i = 0; i < p.outline.length; i++) { sp.push(...p.outline[i], ...p.outline[(i + 1) % p.outline.length]); }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+  G.seams = new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0x1B1E21 })); G.seams.visible = $('seams').checked; scene.add(G.seams);
+
+  // ghost
+  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(g.mesh.positions, 3)); mg.setIndex(g.mesh.indices);
+  G.ghost = new THREE.Mesh(mg, new THREE.MeshBasicMaterial({ color: COL.flipped, transparent: true, opacity: .35, depthWrite: false, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 }));
+  G.ghost.visible = $('ghost').checked; scene.add(G.ghost);
+
+  // creases: thin tubes so they are visible and clickable
+  G.creases = new THREE.Group();
+  const bbox = new THREE.Box3().setFromObject(G.plates);
+  const rad = Math.max(0.004, bbox.getSize(new THREE.Vector3()).length() * 0.0035);
+  g.creases.forEach((c, i) => {
+    const a = new THREE.Vector3(...c.a), b = new THREE.Vector3(...c.b);
+    const len = a.distanceTo(b); if (len < 1e-6) return;
+    const cyl = new THREE.CylinderGeometry(rad, rad, len, 8, 1);
+    const m = new THREE.Mesh(cyl, new THREE.MeshBasicMaterial({ color: c.skipped ? COL.skipped : c.flipped ? COL.flipped : COL.crease }));
+    m.position.copy(a).add(b).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    m.userData.crease = i; m.renderOrder = 3;
+    G.creases.add(m);
+  });
+  G.creases.visible = $('creasesOn').checked; scene.add(G.creases);
+
+  // editable vertices: the mesh's own
+  S.extra = [];
+  const P = g.mesh.positions;
+  S.meshVertCount = P.length / 3;
+  const vg = new THREE.BufferGeometry(); vg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  const vc = new Float32Array(P.length); vc.fill(0.9);
+  vg.setAttribute('color', new THREE.BufferAttribute(vc, 3));
+  G.verts = new THREE.Points(vg, new THREE.PointsMaterial({ size: 8, sizeAttenuation: false, vertexColors: true, depthTest: false }));
+  G.verts.renderOrder = 5; scene.add(G.verts);
+  G.verts2 = null;
+  applyVertVisibility();
+
+  S.hoverPlate = -1; S.selPlate = -1; S.pendingPair = []; S.pickedVerts = []; releaseGizmo(); $('fillGo').disabled = true;
+  hintForTool();
+}
+function recolor() {
+  if (!G.plates) return;
+  const g = S.geo, col = G.plates.geometry.attributes.color;
+  const c = new THREE.Color();
+  for (let t = 0; t < g.plate_of_tri.length; t++) {
+    const pid = g.plate_of_tri[t], p = g.plates[pid];
+    let hex = plateColor(p);
+    if (pid === S.selPlate || S.pendingPair.includes(pid)) hex = COL.sel;
+    else if (pid === S.hoverPlate) hex = COL.hover;
+    c.setHex(hex);
+    for (let v = 0; v < 3; v++) { const i = (t * 3 + v) * 3; col.array[i] = c.r; col.array[i + 1] = c.g; col.array[i + 2] = c.b; }
+  }
+  col.needsUpdate = true;
+}
+function frameAll() {
+  if (!G.plates) return;
+  const box = new THREE.Box3().setFromObject(G.plates);
+  const size = box.getSize(new THREE.Vector3()).length(), c = box.getCenter(new THREE.Vector3());
+  controls.target.copy(c);
+  const up = camera.up.clone();
+  const dir = new THREE.Vector3(1, -1.2, 0).normalize().addScaledVector(up, 0.8).normalize();
+  camera.position.copy(c).addScaledVector(dir, size * 1.1);
+  camera.near = size / 2000; camera.far = size * 50; camera.updateProjectionMatrix();
+  baseMin = size * 0.01; controls.minDistance = baseMin; controls.maxDistance = size * 6;
+}
+function renderStats() {
+  const s = S.geo.stats;
+  const mp = S.geo.mirror;
+  $('mirrorInfo').textContent = mp ? `Mirrored across ${mp.axis.toUpperCase()} = ${mp.value.toFixed(3)}${mp.confidence ? ` (${Math.round(mp.confidence * 100)}% of the open boundary on that plane)` : ''}. Edits on one side apply to both.` : ($('mirror').value !== 'off' ? 'No cut plane detected on this model.' : '');
+  const items = [['Parts', s.parts], ['Triangles', s.triangles], ['Squares', s.squares], ['Flat regions', `${s.regions_decomposed}/${s.flat_regions}`], ['Sharp creases', s.sharp_creases], ['Dropped', s.dropped]];
+  $('stats').innerHTML = items.map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('');
+}
+
+// ------------------------------------------------------------------ tools
+const TOOLS = {
+  select:      ['Select',            'Hover a plate for its dimensions. Drag orbits, scroll zooms, right-drag pans, double-click re-centres.'],
+  delete:      ['Delete plate',      'Click a plate to remove it. The teal ghost shows what was there.'],
+  flipside:    ['Flip side',         'Click a plate to put its thickness on the other side of the surface (mudguards, skirts). Click again to revert.'],
+  thickness:   ['Plate thickness',   'Type a thickness in mm, then click plates to give them their own. Leave it empty and click to return a plate to the global thickness.'],
+  crease:      ['Crease',            'Click a crease to cycle it: normal (yellow) → flipped cap (teal) → untrimmed (grey) → normal.'],
+  move:        ['Move vertex',       'Click a vertex for a three-axis gizmo. Drag an arrow or plane square; release commits. Drop near another vertex to merge. Esc cancels.'],
+  mergeverts:  ['Merge vertices',    'Click two or more vertices in order, then choose where to merge them.'],
+  quad:        ['Panel from verts',  'Click 4 vertices (first two set the orientation) or 3, then Make panel. Rect from 3 makes the middle click the corner and closes the gap.'],
+  rectangulate:['Rectangulate',      'Click a plate to toggle its flat region: one rectangle plus slivers (or, in Auto rects mode, leave it as triangles).'],
+  quadmerge:   ['Quad merge',        'Click a square panel, then neighbours to absorb (squares or triangles), then Enter.'],
+};
+const HINTS = {};
+function hint(t) { $('hint').textContent = t; }
+function hintForTool() { hint(HINTS[S.tool] || (TOOLS[S.tool] || ['', ''])[1]); }
+function setTool(t) {
+  S.tool = t; S.pendingPair = []; S.pickedVerts = []; releaseGizmo();
+  document.querySelectorAll('.tools button[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
+  const [name, desc] = TOOLS[t] || [t, ''];
+  $('toolName').textContent = name; $('toolDesc').textContent = desc;
+  document.querySelectorAll('.topt').forEach(el => el.classList.toggle('on', el.id === 'opt-' + t));
+  $('fillGo').disabled = true; $('rect3Go').disabled = true; $('qmGo').disabled = true;
+  for (const id of ['mergeFirst', 'mergeLast', 'mergeCenter']) $(id).disabled = true;
+  applyVertVisibility(); recolorVerts(); recolor(); hintForTool();
+}
+document.querySelectorAll('.tools button[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
+window.addEventListener('keydown', (e) => {
+  const tag = e.target.tagName, type = (e.target.type || '').toLowerCase();
+  if (tag === 'SELECT' || tag === 'TEXTAREA' || (tag === 'INPUT' && (type === 'text' || type === 'number'))) return;
+  if (tag === 'INPUT' || tag === 'BUTTON') e.target.blur();
+  const map = { '1': 'select', '2': 'delete', '3': 'flipside', '4': 'thickness', 'c': 'crease', 'C': 'crease', '5': 'move', '6': 'mergeverts', '7': 'quad', '8': 'rectangulate', '9': 'quadmerge' };
+  if (map[e.key]) setTool(map[e.key]);
+  if (e.key === 'z' || e.key === 'Z') undo();
+  if (e.key === 'r' || e.key === 'R') doRect3();
+  if (e.key === 'Enter') doQuadMerge();
+  if (e.key === ' ') { e.preventDefault(); convert(false); }
+  if (e.key === 'Escape') {
+    if (S.grab) { const ex = isExtraVert(S.grab.index); const obj = ex ? G.verts2 : G.verts; if (obj) { const pos = obj.geometry.attributes.position; pos.setXYZ(ex ? S.grab.index - S.meshVertCount : S.grab.index, ...S.grab.from); pos.needsUpdate = true; } }
+    releaseGizmo(); S.pendingPair = []; S.pickedVerts = []; $('fillGo').disabled = true; recolor(); recolorVerts(); hintForTool();
+  }
+});
+
+function afterEditChange() {
+  if ($('auto').checked) convert(false);
+  else { S.stale = true; renderStale(); hint(`${S.edits.length} edit(s) recorded — press Recompute (Space) to apply them.`); }
+}
+function addEdit(op, data, label) {
+  S.edits.push({ op, data, label }); renderEdits(); saveEdits(); afterEditChange();
+}
+function removeEdit(i) { S.edits.splice(i, 1); renderEdits(); saveEdits(); afterEditChange(); }
+function undo() { if (S.edits.length) removeEdit(S.edits.length - 1); }
+$('undo').addEventListener('click', undo);
+async function saveEdits() {
+  try { await api('/api/edits?model=' + encodeURIComponent(S.model), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ edits: S.edits }) }); }
+  catch (e) { $('err').textContent = 'Could not save edits: ' + e.message; }
+}
+function renderEdits() {
+  const ul = $('edits'); ul.innerHTML = ''; $('editCount').textContent = S.edits.length;
+  if (!S.edits.length) { ul.innerHTML = '<li class="empty">No edits yet.</li>'; return; }
+  S.edits.forEach((e, i) => {
+    const li = document.createElement('li');
+    const name = { delete_plate: 'Delete plate', flip_cap: 'Crease: flipped cap', no_trim: 'Crease: untrimmed', force_merge: 'Merge pair', move_vertex: 'Move vertex', merge_verts: 'Merge verts', fill: 'Fill', rectangulate: 'Rectangulate', quad_panel: 'Panel', flip_side: 'Flip side', merge_panels: 'Quad merge', set_thickness: 'Thickness' }[e.op] || e.op;
+    li.innerHTML = `<span><b>${name}</b> ${e.label || ''}</span>`;
+    const x = document.createElement('button'); x.textContent = '✕'; x.title = 'Remove this edit'; x.onclick = () => removeEdit(i);
+    li.appendChild(x); ul.appendChild(li);
+  });
+}
+const fmt = (v) => v.map(x => x.toFixed(2)).join(', ');
+
+// ------------------------------------------------------------------ picking
+function pickPlate() {
+  if (!G.plates) return -1;
+  const hit = raycaster.intersectObject(G.plates, false)[0];
+  return hit ? S.geo.plate_of_tri[hit.faceIndex] : -1;
+}
+function pickCrease() {
+  if (!G.creases || !G.creases.visible) return -1;
+  const hit = raycaster.intersectObjects(G.creases.children, false)[0];
+  return hit ? hit.object.userData.crease : -1;
+}
+function pickVertex(allowExtra) {
+  const objs = [];
+  if (G.verts && G.verts.visible) objs.push(G.verts);
+  if (allowExtra && G.verts2 && G.verts2.visible) objs.push(G.verts2);
+  if (!objs.length) return -1;
+  const hits = raycaster.intersectObjects(objs, false);
+  if (!hits.length) return -1;
+  const h = hits[0];
+  return h.object === G.verts2 ? S.meshVertCount + h.index : h.index;
+}
+function vertexPos(i) {
+  if (i >= S.meshVertCount) return S.extra[i - S.meshVertCount].pos.slice();
+  const p = S.geo.mesh.positions; return [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]];
+}
+function isExtraVert(i) { return i >= S.meshVertCount; }
+function vertToolActive() { return ['move', 'quad', 'mergeverts'].includes(S.tool); }
+function applyVertVisibility() {
+  const on = vertToolActive();
+  if (G.verts) G.verts.visible = on && S.meshVertCount > 0;
+  if (G.verts2) G.verts2.visible = on && S.extra.length > 0;
+}
+function recolorVerts() {
+  const c = new THREE.Color();
+  const paint = (obj, offset, count) => {
+    if (!obj) return;
+    const col = obj.geometry.attributes.color;
+    for (let i = 0; i < count; i++) {
+      const gi = offset + i;
+      const picked = S.pickedVerts.includes(gi) || (S.grab && S.grab.index === gi);
+      c.setHex(picked ? COL.vsel : (offset ? COL.square : COL.vertex));
+      col.setXYZ(i, c.r, c.g, c.b);
+    }
+    col.needsUpdate = true;
+  };
+  paint(G.verts, 0, S.meshVertCount);
+  paint(G.verts2, S.meshVertCount, S.extra.length);
+}
+function setMouse(ev) {
+  const r = canvas.getBoundingClientRect();
+  mouse.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
+  mouse.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+}
+function projectToScreen(v) {
+  const p = new THREE.Vector3(...v).project(camera), r = canvas.getBoundingClientRect();
+  return [(p.x + 1) / 2 * r.width, (1 - p.y) / 2 * r.height];
+}
+
+let downAt = null;
+canvas.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
+canvas.addEventListener('pointermove', (e) => {
+  if (!S.geo) return;
+  setMouse(e);
+  if (['select', 'delete', 'rectangulate', 'flipside', 'quadmerge', 'thickness'].includes(S.tool)) {
+    const id = pickPlate();
+    if (id !== S.hoverPlate) {
+      S.hoverPlate = id; recolor();
+      if (id >= 0 && S.tool === 'select') {
+        const p = S.geo.plates[id];
+        hint(`#${id} ${p.kind}${p.tags.length ? ' (' + p.tags.join(', ') + ')' : ''} — L ${p.dims[0].toFixed(2)} m, W ${p.dims[1].toFixed(2)}${p.kind === 'square' ? '' : ' / ' + p.dims[2].toFixed(2)} m${p.thickness_mm ? ', ' + p.thickness_mm + ' mm' : ''}`);
+      } else if (S.tool === 'select') hintForTool();
+    }
+  }
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (!S.geo || !downAt) return;
+  const moved = Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4; downAt = null;
+  if (moved) return; // it was an orbit or gizmo drag
+  if (e.button !== 0) return;
+  setMouse(e); onClick(e);
+});
+
+function onClick(e) {
+  const t = S.tool;
+  if (t === 'select') { S.selPlate = pickPlate(); recolor(); return; }
+  if (t === 'delete') {
+    const id = pickPlate(); if (id < 0) return;
+    const p = S.geo.plates[id];
+    addEdit('delete_plate', { key: p.key }, `${p.kind} at ${fmt(p.key)}`);
+    return;
+  }
+  if (t === 'quadmerge') {
+    const id = pickPlate(); if (id < 0) return;
+    const p = S.geo.plates[id];
+    if (S.pendingPair.length === 0 && p.kind !== 'square') { hint('Start with a square panel; it sets the frame the merged panel uses.'); return; }
+    const k = S.pendingPair.indexOf(id);
+    if (k >= 0) S.pendingPair.splice(k, 1); else S.pendingPair.push(id);
+    recolor(); $('qmGo').disabled = S.pendingPair.length < 2;
+    hint(`${S.pendingPair.length} panel${S.pendingPair.length === 1 ? '' : 's'} picked${S.pendingPair.length >= 2 ? ' — Enter to merge' : ', now click the neighbours to absorb'}. Click a picked panel to unpick.`);
+    return;
+  }
+  if (t === 'thickness') {
+    const id = pickPlate(); if (id < 0) return;
+    const p = S.geo.plates[id];
+    const raw = $('thickMm').value.trim();
+    const existing = S.edits.findIndex(ed => ed.op === 'set_thickness' && dist(ed.data.key, p.key) < 0.02);
+    if (raw === '') { if (existing >= 0) removeEdit(existing); else hint('Type a thickness in mm first (or this plate is already at the global value).'); return; }
+    const mm = +raw; if (!(mm > 0)) { hint('Thickness must be a positive number of millimetres.'); return; }
+    if (existing >= 0) S.edits.splice(existing, 1);
+    addEdit('set_thickness', { key: p.key, mm }, `${mm} mm ${p.kind} at ${fmt(p.key)}`);
+    return;
+  }
+  if (t === 'flipside') {
+    const id = pickPlate(); if (id < 0) return;
+    const p = S.geo.plates[id];
+    const existing = S.edits.findIndex(ed => ed.op === 'flip_side' && dist(ed.data.key, p.key) < 0.02);
+    if (existing >= 0) removeEdit(existing);
+    else addEdit('flip_side', { key: p.key }, `${p.kind} at ${fmt(p.key)}`);
+    return;
+  }
+  if (t === 'rectangulate') {
+    const id = pickPlate(); if (id < 0) return;
+    const p = S.geo.plates[id];
+    if (!p.region) { hint('That plate is not part of a flat region of two or more faces.'); return; }
+    const existing = S.edits.findIndex(ed => ed.op === 'rectangulate' && dist(ed.data.region, p.region) < 0.05);
+    if (existing >= 0) removeEdit(existing);
+    else addEdit('rectangulate', { region: p.region }, `region at ${fmt(p.region)}`);
+    return;
+  }
+  if (t === 'crease') {
+    const ci = pickCrease(); if (ci < 0) { hint('No crease under the cursor. Creases are the yellow tubes; turn them on under View.'); return; }
+    const c = S.geo.creases[ci];
+    const iFlip = S.edits.findIndex(ed => ed.op === 'flip_cap' && dist(ed.data.mid, c.mid) < 0.02);
+    const iSkip = S.edits.findIndex(ed => ed.op === 'no_trim' && dist(ed.data.mid, c.mid) < 0.02);
+    const label = `crease at ${fmt(c.mid)} (${c.phi.toFixed(0)}°)`;
+    // normal -> flipped -> skipped -> normal
+    if (iFlip < 0 && iSkip < 0) addEdit('flip_cap', { mid: c.mid }, label);
+    else if (iFlip >= 0) { S.edits.splice(iFlip, 1); S.edits.push({ op: 'no_trim', data: { mid: c.mid }, label }); renderEdits(); saveEdits(); afterEditChange(); }
+    else removeEdit(iSkip);
+    return;
+  }
+  if (t === 'mergeverts') {
+    const vi = pickVertex(); if (vi < 0) return;
+    const k = S.pickedVerts.indexOf(vi);
+    if (k >= 0) S.pickedVerts.splice(k, 1); else S.pickedVerts.push(vi);
+    recolorVerts();
+    const ok = S.pickedVerts.length >= 2;
+    for (const id of ['mergeFirst', 'mergeLast', 'mergeCenter']) $(id).disabled = !ok;
+    hint(`${S.pickedVerts.length} vertex${S.pickedVerts.length === 1 ? '' : 'es'} picked${ok ? ' — choose where to merge' : ', pick at least one more'}. Click a picked vertex to unpick.`);
+    return;
+  }
+  if (t === 'move') {
+    if (gizmo.dragging || gizmo.axis) return;   // clicking the gizmo itself
+    const vi = pickVertex(true); if (vi < 0) return;
+    grabVertex(vi);
+    return;
+  }
+  if (t === 'quad') {
+    const vi = pickVertex(false); if (vi < 0) return;
+    const k = S.pickedVerts.indexOf(vi);
+    if (k >= 0) S.pickedVerts.splice(k, 1); else if (S.pickedVerts.length < 4) S.pickedVerts.push(vi);
+    recolorVerts(); $('fillGo').disabled = !(S.pickedVerts.length === 3 || S.pickedVerts.length === 4);
+    $('rect3Go').disabled = !(S.tool === 'quad' && S.pickedVerts.length === 3);
+    let extra = '';
+    if (S.tool === 'quad' && S.pickedVerts.length === 3) extra = ' — Make panel for a triangle, or Rect from 3 (R) with the middle click as the corner';
+    if (S.tool === 'quad' && S.pickedVerts.length === 4) {
+      const tilt = planeTilt(S.pickedVerts.map(vertexPos));
+      extra = tilt > 3 ? ` — corners are ${tilt.toFixed(1)}° out of plane, too bent for one panel` : tilt > 0.2 ? ` — corners ${tilt.toFixed(1)}° out of plane, fine` : '';
+    }
+    hint(`${S.pickedVerts.length} vertex${S.pickedVerts.length === 1 ? '' : 'es'} picked${S.pickedVerts.length >= 3 ? ' — press Make panel' : ''}${extra}. Click a picked vertex to unpick.`);
+  }
+}
+$('fillGo').addEventListener('click', () => {
+  const pts = S.pickedVerts.map(vertexPos);
+  const c = pts.reduce((a, p) => [a[0] + p[0], a[1] + p[1], a[2] + p[2]], [0, 0, 0]).map(x => x / pts.length);
+  S.pickedVerts = []; $('fillGo').disabled = true; recolorVerts();
+  const mode = document.querySelector('input[name=fillmode]:checked').value;
+  if (mode === 'mesh') addEdit('fill', { points: pts, normal_hint: outwardHint(c) }, `mesh faces from ${pts.length} vertices near ${fmt(c)}`);
+  else addEdit('quad_panel', { points: pts, exact: mode === 'exact', normal_hint: outwardHint(c) }, `${pts.length === 4 ? 'rectangle' : 'triangle'} near ${fmt(c)}${mode === 'exact' ? ' (panel only)' : ''}`);
+});
+function doQuadMerge() {
+  if (S.tool !== 'quadmerge' || S.pendingPair.length < 2) return;
+  const keys = S.pendingPair.map(i => S.geo.plates[i].key);
+  const n = keys.length;
+  S.pendingPair = []; recolor(); $('qmGo').disabled = true;
+  addEdit('merge_panels', { keys }, `${n} panels near ${fmt(keys[0])}`);
+}
+$('qmGo').addEventListener('click', doQuadMerge);
+function rectFromThree(pts) {
+  // Click along the outline: first corner, then THE corner, then the third.
+  // The second side is squared against the first; fourth corner = p1 + p2 - p0.
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+  const p0 = pts[1], p1 = pts[0], p2r = pts[2];
+  const e1 = sub(p1, p0);
+  const e2raw = sub(p2r, p0);
+  const e2 = sub(e2raw, scale(e1, dot(e2raw, e1) / dot(e1, e1)));
+  const p2 = add(p0, e2);
+  const p3 = add(p1, e2);
+  const ang = Math.acos(Math.max(-1, Math.min(1, dot(e1, e2raw) / (Math.hypot(...e1) * Math.hypot(...e2raw))))) * 180 / Math.PI;
+  return { points: [p0, p1, p3, p2], corner_deg: ang };
+}
+function doRect3() {
+  if (S.tool !== 'quad' || S.pickedVerts.length !== 3) return;
+  const { points, corner_deg } = rectFromThree(S.pickedVerts.map(vertexPos));
+  const c = points.reduce((a, p) => [a[0] + p[0], a[1] + p[1], a[2] + p[2]], [0, 0, 0]).map(x => x / 4);
+  S.pickedVerts = []; $('fillGo').disabled = true; $('rect3Go').disabled = true; recolorVerts();
+  // Your corners exactly, and the gap always gets triangles
+  addEdit('quad_panel', { points, exact: true, close: true }, `rectangle from 3 corners near ${fmt(c)}`);
+  hint(`Rectangle placed from the middle click as the corner (it was ${corner_deg.toFixed(0)}°; the second side was squared up). Leftovers became triangles.`);
+}
+$('rect3Go').addEventListener('click', doRect3);
+for (const [id, at] of [['mergeFirst', 'first'], ['mergeLast', 'last'], ['mergeCenter', 'center']]) {
+  $(id).addEventListener('click', () => {
+    const pts = S.pickedVerts.map(vertexPos);
+    if (pts.length < 2) return;
+    S.pickedVerts = []; recolorVerts();
+    for (const b of ['mergeFirst', 'mergeLast', 'mergeCenter']) $(b).disabled = true;
+    addEdit('merge_verts', { points: pts, at }, `${pts.length} vertices at ${at === 'center' ? 'centre' : at}`);
+  });
+}
+function planeTilt(pts) {
+  // max out-of-plane distance of 4 points vs their diagonal, as an angle
+  const c = pts.reduce((a, p) => [a[0] + p[0], a[1] + p[1], a[2] + p[2]], [0, 0, 0]).map(x => x / pts.length);
+  const d = pts.map(p => [p[0] - c[0], p[1] - c[1], p[2] - c[2]]);
+  const cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  let n = cr([d[1][0] - d[0][0], d[1][1] - d[0][1], d[1][2] - d[0][2]], [d[2][0] - d[0][0], d[2][1] - d[0][1], d[2][2] - d[0][2]]);
+  const L = Math.hypot(...n) || 1; n = n.map(x => x / L);
+  const dev = Math.max(...d.map(p => Math.abs(p[0] * n[0] + p[1] * n[1] + p[2] * n[2])));
+  let diag = 0; for (const a of pts) for (const b of pts) diag = Math.max(diag, dist(a, b));
+  return Math.atan2(2 * dev, diag) * 180 / Math.PI;
+}
+function outwardHint(c) {
+  // from mesh centre towards the fill centre; the server may override
+  const p = S.geo.mesh.positions; let m = [0, 0, 0];
+  for (let i = 0; i < p.length; i += 3) { m[0] += p[i]; m[1] += p[i + 1]; m[2] += p[i + 2]; }
+  m = m.map(x => x / (p.length / 3));
+  return [c[0] - m[0], c[1] - m[1], c[2] - m[2]];
+}
+function dist(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
+
+// ------------------------------------------------------------------ export
+$('export').addEventListener('click', async () => {
+  $('exportMsg').textContent = 'Writing…';
+  try {
+    const body = JSON.stringify({ model: S.model, settings: settings(), edits: { edits: S.edits }, name: $('craftName').value });
+    const r = await api('/api/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    const blob = await r.blob(); const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = $('craftName').value.endsWith('.craft') ? $('craftName').value : $('craftName').value + '.craft'; a.click();
+    $('exportMsg').textContent = 'Saved to ' + (r.headers.get('X-Saved-To') || 'output/') + ' and downloaded. Copy it to your save\'s Ships/SPH folder.';
+  } catch (e) { $('exportMsg').textContent = ''; $('err').textContent = String(e.message || e); }
+});
+
+// debug / test hook
+window.SF = { S, G, THREE, camera, controls, gizmo, gizmoTarget, grabVertex, setTool, addEdit, convert, projectToScreen, pickPlateAt: (x, y) => { setMouse({ clientX: x, clientY: y }); return pickPlate(); } };
+
+loadModels();
+</script>
+</body>
+</html>

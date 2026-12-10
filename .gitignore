@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Generated output
+output/*
+!output/.gitkeep
+
+# Per-model editor edits (personal, regenerate from the editor)
+*.edits.json
+
+# Build artefacts
+build/
+dist/
+*.spec.bak
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

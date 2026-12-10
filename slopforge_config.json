@@ -1,0 +1,10 @@
+{
+  "min_triangle_area": 0.1,
+  "scale_factor": 1.0,
+  "armor_type": "Hull Steel",
+  "armor_thickness_mm": 25.0,
+  "root_offset": [0.0, 15.0, 0.0],
+  "apply_centering": true,
+  "apply_mapping": true,
+  "apply_ksp_fix": false
+}
