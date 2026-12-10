@@ -62,6 +62,13 @@ class Settings(BaseModel):
     mirror_keep: Optional[str] = None  # "+" | "-" : slice first, keep that side
     orient_up: str = "+z"
     orient_forward: str = "+y"
+    rails: bool = False
+    rail_length: float = 0.5
+    rail_gap: float = 0.0
+    rail_width: float = 0.25
+    rail_thickness_mm: Optional[float] = None  # None / 0 = same as the hull
+    rail_roll: float = 0.0
+    rail_anchor: str = "inside"     # inside | center
 
 
 class ConvertRequest(BaseModel):
@@ -100,6 +107,13 @@ def _options(s: Settings) -> ProcessingOptions:
         mirror_keep=s.mirror_keep if s.mirror_keep in ("+", "-") else None,
         orient_up=s.orient_up,
         orient_forward=s.orient_forward,
+        rails=s.rails,
+        rail_plate_length_m=s.rail_length,
+        rail_gap_fraction=s.rail_gap,
+        rail_width_m=s.rail_width,
+        rail_thickness_mm=s.rail_thickness_mm or None,
+        rail_roll_deg=s.rail_roll,
+        rail_anchor=s.rail_anchor if s.rail_anchor in ("inside", "center") else "inside",
     )
 
 
@@ -209,6 +223,7 @@ def export(req: ExportRequest):
         flush_outer_face=req.settings.flush,
         scale_factor=req.settings.scale,
         mapping_config_path=str(ROOT / "tools" / "panel_frame.json"),
+        mirror_plane=result.mirror_plane,
     )
     return FileResponse(str(out), filename=name, media_type="text/plain",
                         headers={"X-Saved-To": str(out.relative_to(ROOT))})
@@ -305,5 +320,8 @@ def _geometry(result, thickness_m: float, flush: bool) -> Dict[str, Any]:
             "dropped": st["filtered_triangles"],
             "flat_regions": st.get("flat_regions", 0),
             "regions_decomposed": st.get("regions_decomposed", 0),
+            "loose_edges": st.get("loose_edges", 0),
+            "rail_panels": st.get("rail_panels", 0),
+            "imported_thickness": st.get("imported_thickness", 0),
         },
     }

@@ -330,7 +330,9 @@ def write_obj(plates: List[Plate], path: Path, surface: str = "outer", solid: bo
         else:
             pts = to_blender(p.outline(surface)) - shift
             faces = [[i for i in range(len(pts))][::-1]]
-        lines.append(f"o {p.name}")
+        # Thickness rides in the object name (it survives Blender as long as
+        # the object isn't renamed); the converter reads it back per plate.
+        lines.append(f"o {p.name}__t{p.thickness_mm:g}mm")
         lines.append(f"# {p.kind} W={p.width:.4g} sW={p.scalene_width:.4g} L={p.length:.4g} t={p.thickness_mm:g}mm")
         for v in pts:
             lines.append(f"v {v[0]:.6f} {v[1]:.6f} {v[2]:.6f}")

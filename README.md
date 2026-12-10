@@ -41,6 +41,9 @@ python slopforge.py -i <input> -s <min_area> -o <output> [--scale <factor>]
 | `--up`, `--forward` | Which model axes are up and forward (default `+z`, `+y`); the model is rotated to SlopForge's frame first. Blender's default OBJ export is `--up +y --forward -z` |
 | `--mirror-keep {+,-}` | Slice a full model at the mirror plane first and keep that side, then mirror it: a symmetric hull from one side of an asymmetric model. Plane defaults to the middle |
 | `--rect-min-fraction` | `auto`: only decompose a region if its largest rectangle covers at least this share of it (default 0.5) |
+| `--rails` | Turn loose edges (lines) in an OBJ into runs of square plates: railings, slat armour. See below |
+| `--rail-length`, `--rail-gap`, `--rail-width` | Rail plate length along the line (m, default 0.5), gap fraction between plates (0 = continuous, 0.5 = slats), plate width (m, default 0.25) |
+| `--rail-thickness`, `--rail-roll`, `--rail-anchor` | Rail plate thickness in mm (default: the hull's), roll about the rail in degrees, and `inside` (default: the line is the plate's outer edge) or `center` |
 
 ### Detail level reference
 
@@ -81,6 +84,12 @@ Trimming is a vertex adjustment before panel conversion; the area filter is appl
 For a model that is one half of a symmetric hull (a ship modelled port side only, say), `--mirror auto` reflects the mesh across its cut plane and welds the seam before anything else runs. That matters more than just doubling the parts: the crease trim then sees the keel as a proper crease across the centreline, rectangles can span it, and every positional edit from the editor (delete, flip, panel, merge...) is reflected so a fix on one side applies to both. The plane is detected as the bounding-box face that the most open-boundary vertices lie on; vertices within 2 cm of it are snapped onto it so the halves meet exactly, and any faces lying in the plane (a closing cap) are dropped rather than ending up back-to-back inside the hull. Name the axis (`--mirror y`) and optionally `--mirror-at 0` if detection picks the wrong plane. In the editor it's the *Mirror half-model* dropdown, which reports the plane it used.
 
 A full model can be sliced first: `--mirror x --mirror-keep +` (or the *Slice: keep the + side* option under the dropdown) cuts the mesh at the plane (default: the middle of the model along that axis, or `--mirror-at`), keeps that side, and mirrors it. Faces crossing the plane are clipped exactly, so the cut edge lies in the plane and welds cleanly. After the weld, every flat region that straddles the plane is re-triangulated from its outer boundary, so the cut leaves no seam down the middle of a deck or bottom plate (Blender's mirror-and-merge, applied to faces as well as vertices). Creases that genuinely meet at the plane, like a V-bottom at the keel, are separate regions and keep their edge. `mirror_dissolve=False` in `ProcessingOptions` turns it off.
+
+**Symmetry in KSP.** A mirrored model's plates are written as KSP mirror-symmetry pairs: each plate and its reflection name each other (`sym =`, `symMethod = Mirror`, exactly what the SPH writes), so they move and edit together there. Plates that span the plane are their own mirror image and stand alone, as do the pieces of a flat region re-triangulated across the seam where the triangulation didn't come out symmetric. The SPH's mirror symmetry works across its left-right axis, which is the model's X; a model mirrored across Y or Z still gets its pairs linked, but dragging one in the SPH may not mirror the other the way you expect, so orient the model with the dropdowns so its beam runs along X.
+
+### Railings and slat armour (`--rails`)
+
+Loose edges in an OBJ (in Blender, an extruded vertex or any edge with no face; they export as `l` lines) each become a run of equal square plates. The run is split into slots of about `--rail-length`; `--rail-gap` leaves part of each slot empty, so 0 gives a continuous railing and 0.5 spaced slats. By default (`--rail-anchor inside`) the line you draw is the plate's **outer edge**: the plate reaches `--rail-width` from it toward the model and its thickness goes inward, so nothing sticks out past the line and runs meeting at a corner sit flush. Draw a deck railing's line along its top, not at the deck edge. `--rail-anchor center` puts the plate across the line instead. At roll 0 the plates stand as upright as the rail allows; `--rail-roll 90` lays them flat (a rail off a level deck then continues the deck). Rail thickness defaults to the hull's. Rails follow the model's orientation and mirroring, and mirrored rails are linked pairs like any other plate. STL can't store lines, so this is OBJ only; the editor tells you when a model has lines and Railings is off.
 
 ### Square panels (`--rects`)
 
@@ -144,7 +153,7 @@ python -m pip install -r requirements.txt
 python slopforge_editor.py
 ```
 
-Opens in your browser. The left panel has every CLI setting, including the model's orientation (which of its axes are up and forward); the view shows each plate as the thick prism BD will render, with the source mesh as a translucent ghost so anything showing through is a gap. Hover a plate for its dimensions. Rotate with drag, zoom with scroll, pan with right-drag.
+Opens in your browser. The left panel has every CLI setting, including the model's orientation (which of its axes are up and forward) and the Railings section; scale and thickness are typed boxes (any positive value, past the slider's range too) with a slider underneath for quick drags; the view shows each plate as the thick prism BD will render, with the source mesh as a translucent ghost so anything showing through is a gap. Hover a plate for its dimensions. Rotate with drag, zoom with scroll, pan with right-drag.
 
 Under the edits list, **Recompute** (Space) runs the pipeline with the current edits; leave **Auto** on and it happens after every edit, or turn it off to batch edits on a big hull and the view shows a *stale* badge until you recompute.
 
@@ -175,6 +184,8 @@ python craft_to_obj.py MyShip.craft -o ship.obj --solid  # plates as thin boxes 
 Decompiles any KSP craft's BD armour plates (`BD.PanelArmorIsoTri`, the right-triangle `BD.PanelArmorTri`, and `BD.PanelArmor`; SlopForge output or hand-built in the SPH) into an OBJ, one named object per plate, using the exact inverse of the writer's calibrated conventions. It's verified to reproduce SlopForge's own panels to within a few microns, including per-plate thickness. `--surface outer|mid|inner` picks which face of the plate becomes the mesh (outer is where SlopForge put the source surface); `--solid` writes closed boxes instead. Non-armour parts, and SlopForge's own root cube, are listed and skipped. Every craft decompiles into the same frame regardless of how its root part is rotated (SlopForge's root is rotated 90° about X, a hand-built craft's root is whatever was placed first): beam along X, length along Y, height along Z, which is what the converter expects back.
 
 `BD.PanelArmor`'s mesh origin differs between BD Armory builds: in some the plate is centred on its pivot, in others (the one SlopForge's writer is calibrated for) its centre sits 1 m along local +Z. The reader detects which per craft by checking where the squares' corners meet neighbouring plates and reports it; `--square-pivot centre|edge` overrides. If your own crafts ever decompile with every square shifted, that's the sign your BD build changed and the writer's `SQUARE_CALIBRATION` needs re-probing with `tools/square_calibration.py`.
+
+Each plate's object is named `<part>__t<thickness>mm`. Converting a decompiled OBJ reads those markers back and gives every plate the thickness of the plate it came from, so a craft with mixed armour comes back with the same thicknesses (editor thickness edits still override them). The markers survive a trip through Blender as long as the objects aren't renamed.
 
 The editor has the same two directions: **Import .craft** (next to Upload) decompiles a craft and loads it as a model, and **Save OBJ** (next to Write craft) writes the current plates for Blender. An imported craft's plates are already placed, so turn off *Trim sharp creases* and use *Pairs* for square panels if you re-export it.
 
@@ -218,6 +229,8 @@ core/                 # Conversion pipeline
   mesh_processor.py   # Main processing
   tri_to_panel.py     # Triangle → BD panel conversion
   craft_writer.py     # Writes the .craft file
+  railing.py          # Rails from OBJ lines; decompiled thickness markers
+  craft_reader.py     # Craft decompiler (craft_to_obj.py)
 ui/                   # Streamlit previewer: streamlit run ui/app.py
 tools/                # Runtime config and validation
   panel_frame.json    # Coordinate system config (don't touch)

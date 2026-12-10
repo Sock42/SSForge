@@ -76,3 +76,32 @@ def test_hand_built_craft_right_triangles_and_centred_squares():
     ref = np.vstack([p.outline("mid") for p in plates if p.kind != "right"])
     hits = sum(np.min(np.linalg.norm(ref - c, axis=1)) < 0.02 for p in plates if p.kind == "right" for c in p.outline("mid"))
     assert hits > 150
+
+
+def test_import_keeps_per_plate_thickness(tmp_path):
+    """The editor's Import .craft flow: craft -> decompiled OBJ -> convert again.
+    Each plate's own ArmorThickness has to survive the whole cycle."""
+    import re
+    from collections import Counter
+    import synth
+    from core.edits import Edit, EditSet, plate_key
+    src = synth.export(synth.tank(), tmp_path / "tank.stl")
+    opts = ProcessingOptions(verbose=False, area_threshold=0.0, rect_mode="pairs")
+    base = process_mesh_to_panels(src, opts)
+    edits = EditSet([
+        Edit("set_thickness", {"key": list(plate_key(base.panels[2])), "mm": 80}),
+        Edit("set_thickness", {"key": list(plate_key(base.panels[7])), "mm": 150}),
+    ])
+    r1 = process_mesh_to_panels(src, opts, edits)
+    c1 = tmp_path / "mixed.craft"
+    write_craft(r1.panels, c1, mapping_config_path="tools/panel_frame.json")
+    obj = tmp_path / "mixed.obj"
+    craft_to_obj(c1, obj)
+    r2 = process_mesh_to_panels(str(obj), ProcessingOptions(verbose=False, area_threshold=0.0,
+                                                            trim_sharp=False, rect_mode="pairs"))
+    assert r2.stats["imported_thickness"] == len(r2.panels)
+    c2 = tmp_path / "rt.craft"
+    write_craft(r2.panels, c2, mapping_config_path="tools/panel_frame.json")
+    t1 = Counter(re.findall(r"ArmorThickness = (\S+)", c1.read_text()))
+    t2 = Counter(re.findall(r"ArmorThickness = (\S+)", c2.read_text()))
+    assert t1 == t2 and {"80", "150"} <= set(t1)

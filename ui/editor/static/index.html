@@ -26,6 +26,12 @@
   .row { display: flex; gap: 8px; align-items: center; }
   .row > * { flex: 1; }
   .val { font-family: ui-monospace, Menlo, monospace; color: var(--text); font-size: 12px; text-align: right; flex: 0 0 52px; }
+  .lrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .lrow > span:last-child { flex: 0 0 auto; white-space: nowrap; }
+  .num { width: 72px; background: #0F1215; color: var(--text); border: 1px solid var(--line); border-radius: 4px;
+    padding: 2px 6px; font: 12px ui-monospace, Menlo, monospace; text-align: right; }
+  .num.bad { border-color: #E06C6C; }
+  .unit { color: var(--muted); font-size: 12px; margin-left: 3px; }
   .toggle { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; cursor: pointer; }
   .toggle input { accent-color: var(--brass); }
   button { background: #22272D; color: var(--text); border: 1px solid var(--line); border-radius: 5px;
@@ -45,13 +51,14 @@
   .topt { display: none; margin-top: 6px; }
   .topt.on { display: block; }
   #hint { position: absolute; left: 14px; bottom: 12px; background: rgba(20,23,26,.85); border: 1px solid var(--line);
-    border-radius: 6px; padding: 8px 12px; font-size: 13px; color: var(--text); max-width: 60%; pointer-events: none; }
+    border-radius: 6px; padding: 8px 12px; font-size: 13px; color: var(--text); max-width: 55%; pointer-events: none; }
   #stats { position: absolute; left: 14px; top: 12px; display: flex; gap: 8px; pointer-events: none; }
   .stat { background: rgba(27,31,35,.9); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; min-width: 88px; }
   .stat b { display: block; font: 600 18px ui-monospace, Menlo, monospace; }
   .stat span { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
   #stale { position: absolute; right: 14px; top: 12px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--orange); background: rgba(27,31,35,.9); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
-  #legend { position: absolute; right: 14px; bottom: 12px; font-size: 12px; color: var(--muted); pointer-events: none; }
+  #legend { position: absolute; right: 14px; bottom: 12px; font-size: 12px; color: var(--muted); pointer-events: none; max-width: 36%; text-align: right; line-height: 1.9; }
+  #legend span { white-space: nowrap; }
   #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 5px 0 12px; vertical-align: -1px; }
   #edits { list-style: none; padding: 0; margin: 0; max-height: 220px; overflow-y: auto; border: 1px solid var(--line); border-radius: 5px; }
   #edits li { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--line); font-size: 12px; }
@@ -90,10 +97,10 @@
     <h2>Settings</h2>
     <label>Minimum triangle area (-s) <span class="val" id="minAreaV"></span></label>
     <input type="range" id="minArea" min="0" max="9" step="1" value="5">
-    <label>Scale (--scale) <span class="val" id="scaleV"></span></label>
+    <label class="lrow"><span>Scale (--scale)</span><span><input type="number" class="num" id="scaleNum" min="0" step="any" value="1" title="Type any scale and press Enter"><span class="unit">×</span></span></label>
     <input type="range" id="scale" min="0.1" max="10" step="0.1" value="1">
-    <label>Armour thickness, mm (--armor-thickness) <span class="val" id="thickV"></span></label>
-    <input type="range" id="thick" min="5" max="200" step="5" value="25">
+    <label class="lrow"><span>Thickness (--armor-thickness)</span><span><input type="number" class="num" id="thickNum" min="0" step="any" value="25" title="Type any thickness in mm and press Enter"><span class="unit">mm</span></span></label>
+    <input type="range" id="thick" min="5" max="250" step="5" value="25">
     <label class="toggle"><input type="checkbox" id="flush" checked> Flush outer face</label>
     <label class="toggle"><input type="checkbox" id="trim" checked> Trim sharp creases</label>
     <label>Square panels (--rects)</label>
@@ -123,6 +130,25 @@
       </select>
     </div>
     <div class="sub" id="mirrorInfo"></div>
+    <label class="toggle" style="margin-top:10px"><input type="checkbox" id="rails"> Railings / slat armour (--rails)</label>
+    <div class="sub" id="railNotice" style="color:var(--brass);display:none"></div>
+    <div id="railBox" style="display:none">
+      <div class="sub">Loose edges (lines) in the OBJ become runs of plates. OBJ only.</div>
+      <label>Line marks the plate's</label>
+      <select id="railAnchor">
+        <option value="inside">Outer edge: plate reaches inward</option>
+        <option value="center">Centre: plate straddles the line</option>
+      </select>
+      <label>Plate length <span class="val" id="railLenV"></span></label>
+      <input type="range" id="railLen" min="0.1" max="4" step="0.05" value="0.5">
+      <label>Gap between plates <span class="val" id="railGapV"></span></label>
+      <input type="range" id="railGap" min="0" max="0.9" step="0.05" value="0">
+      <label>Plate width <span class="val" id="railWidV"></span></label>
+      <input type="range" id="railWid" min="0.05" max="2" step="0.05" value="0.25">
+      <label>Roll about the rail <span class="val" id="railRollV"></span></label>
+      <input type="range" id="railRoll" min="-90" max="90" step="5" value="0">
+      <label class="lrow"><span>Rail thickness</span><span><input type="number" class="num" id="railThick" min="0" step="any" placeholder="hull" title="Leave empty to use the hull thickness"><span class="unit">mm</span></span></label>
+    </div>
 
     <h2>Tools</h2>
     <div class="tools">
@@ -193,7 +219,7 @@
     <div id="stats"></div>
     <div id="stale" style="display:none">stale — recompute</div>
     <div id="hint">Loading…</div>
-    <div id="legend"><i style="background:#8E949B"></i>triangle<i style="background:#B8944F"></i>square<i style="background:#AEB4BA"></i>sliver<i style="background:#E5762D"></i>trimmed<i style="background:#3FA7B5;opacity:.6"></i>source mesh<i style="background:#F2C14E"></i>sharp crease</div>
+    <div id="legend"><span><i style="background:#8E949B"></i>triangle</span><span><i style="background:#B8944F"></i>square</span><span><i style="background:#AEB4BA"></i>sliver</span><span><i style="background:#E5762D"></i>trimmed</span><span><i style="background:#7FA3C9"></i>rail</span><span><i style="background:#3FA7B5;opacity:.6"></i>source mesh</span><span><i style="background:#F2C14E"></i>sharp crease</span></div>
     <div id="busy"></div>
   </main>
 </div>
@@ -206,7 +232,7 @@ import { TransformControls } from '/static/vendor/TransformControls.js';
 
 // ------------------------------------------------------------------ state
 const AREA_STEPS = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0];
-const COL = { triangle: 0x8E949B, square: 0xB8944F, trimmed: 0xE5762D, forced: 0xD1AE63, sliver: 0xAEB4BA,
+const COL = { rail: 0x7FA3C9, triangle: 0x8E949B, square: 0xB8944F, trimmed: 0xE5762D, forced: 0xD1AE63, sliver: 0xAEB4BA,
               hover: 0xFFFFFF, sel: 0xF2C14E, crease: 0xF2C14E, flipped: 0x3FA7B5, skipped: 0x666B70,
               vertex: 0xE4E7EA, vsel: 0xF2C14E };
 const S = {
@@ -365,18 +391,42 @@ animate();
 // ------------------------------------------------------------------ settings
 function settings() {
   return {
-    min_area: AREA_STEPS[+$('minArea').value], scale: +$('scale').value, thickness_mm: +$('thick').value,
+    min_area: AREA_STEPS[+$('minArea').value], scale: typedValue('scaleNum', 'scale'), thickness_mm: typedValue('thickNum', 'thick'),
     flush: $('flush').checked, trim: $('trim').checked, merge: $('rects').value !== 'off',
     rects: $('rects').value, rect_min_fraction: +$('rectFrac').value,
     mirror: $('mirror').value, mirror_at: $('mirrorAt').value.trim() === '' ? null : +$('mirrorAt').value,
     mirror_keep: $('mirrorKeep').value || null,
     orient_up: $('orientUp').value, orient_forward: $('orientFwd').value,
+    rails: $('rails').checked, rail_anchor: $('railAnchor').value, rail_length: +$('railLen').value,
+    rail_gap: +$('railGap').value, rail_width: +$('railWid').value, rail_roll: +$('railRoll').value,
+    rail_thickness_mm: positive($('railThick').value),
   };
+}
+function positive(text) { const v = parseFloat(text); return Number.isFinite(v) && v > 0 ? v : null; }
+// A typed box beside a slider: the box holds the real value (any positive
+// number, past the slider's range too); the slider is a quick drag that
+// writes into the box.
+function typedValue(boxId, sliderId) { return positive($(boxId).value) ?? +$(sliderId).value; }
+function linkTyped(boxId, sliderId, decimals) {
+  const box = $(boxId), slider = $(sliderId);
+  slider.addEventListener('input', () => { box.value = (+slider.value).toFixed(decimals); box.classList.remove('bad'); scheduleConvert(); });
+  box.addEventListener('focus', () => box.select());
+  box.addEventListener('keydown', (e) => { if (e.key === 'Enter') box.blur(); });
+  box.addEventListener('change', () => {
+    const v = positive(box.value);
+    box.classList.toggle('bad', v === null);
+    if (v === null) return;
+    slider.value = Math.min(Math.max(v, +slider.min), +slider.max);
+    scheduleConvert();
+  });
 }
 function syncLabels() {
   $('minAreaV').textContent = AREA_STEPS[+$('minArea').value];
-  $('scaleV').textContent = (+$('scale').value).toFixed(1) + '×';
-  $('thickV').textContent = $('thick').value + ' mm';
+  $('railLenV').textContent = (+$('railLen').value).toFixed(2) + ' m';
+  $('railGapV').textContent = +$('railGap').value === 0 ? '0% (continuous)' : Math.round($('railGap').value * 100) + '%';
+  $('railWidV').textContent = (+$('railWid').value).toFixed(2) + ' m';
+  $('railRollV').textContent = $('railRoll').value + '°';
+  $('railBox').style.display = $('rails').checked ? '' : 'none';
   $('rectFracV').textContent = Math.round($('rectFrac').value * 100) + '% of the region';
   $('rectFrac').disabled = $('rects').value !== 'auto';
   $('mirrorKeep').disabled = $('mirror').value === 'off';
@@ -384,8 +434,16 @@ function syncLabels() {
   if ($('mirrorKeep').value && $('mirror').value === 'auto') $('mirror').value = 'y';
   $('trim').disabled = !$('flush').checked;
 }
-for (const id of ['minArea', 'scale', 'thick', 'rectFrac']) $(id).addEventListener('input', () => { syncLabels(); scheduleConvert(); });
-for (const id of ['flush', 'trim', 'rects', 'mirror', 'mirrorAt', 'mirrorKeep', 'orientUp', 'orientFwd']) $(id).addEventListener('change', () => { syncLabels(); scheduleConvert(); });
+for (const id of ['minArea', 'rectFrac', 'railLen', 'railGap', 'railWid', 'railRoll']) $(id).addEventListener('input', () => { syncLabels(); scheduleConvert(); });
+for (const id of ['flush', 'trim', 'rects', 'mirror', 'mirrorAt', 'mirrorKeep', 'orientUp', 'orientFwd', 'rails', 'railAnchor']) $(id).addEventListener('change', () => { syncLabels(); scheduleConvert(); });
+linkTyped('scaleNum', 'scale', 1);
+linkTyped('thickNum', 'thick', 0);
+$('railThick').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('railThick').blur(); });
+$('railThick').addEventListener('change', () => {
+  const t = $('railThick').value.trim();
+  $('railThick').classList.toggle('bad', t !== '' && positive(t) === null);
+  if (t === '' || positive(t) !== null) scheduleConvert();
+});
 $('ghost').addEventListener('change', () => { if (G.ghost) G.ghost.visible = $('ghost').checked; });
 $('seams').addEventListener('change', () => { if (G.seams) G.seams.visible = $('seams').checked; });
 $('creasesOn').addEventListener('change', () => { if (G.creases) G.creases.visible = $('creasesOn').checked; });
@@ -465,6 +523,7 @@ function setBusy(b) { S.busy = b; $('busy').classList.toggle('on', b); }
 
 // ------------------------------------------------------------------ scene build
 function plateColor(p) {
+  if (p.tags.includes('rail')) return COL.rail;
   if (p.tags.includes('trimmed')) return COL.trimmed;
   if (p.tags.includes('forced')) return COL.forced;
   if (p.tags.includes('sliver')) return COL.sliver;
@@ -560,7 +619,11 @@ function renderStats() {
   const s = S.geo.stats;
   const mp = S.geo.mirror;
   $('mirrorInfo').textContent = mp ? `Mirrored across ${mp.axis.toUpperCase()} = ${mp.value.toFixed(3)}${mp.confidence ? ` (${Math.round(mp.confidence * 100)}% of the open boundary on that plane)` : ''}. Edits on one side apply to both.` : ($('mirror').value !== 'off' ? 'No cut plane detected on this model.' : '');
+  const le = s.loose_edges || 0;
+  $('railNotice').style.display = le && !$('rails').checked ? '' : 'none';
+  $('railNotice').textContent = `This model has ${le} loose edge${le === 1 ? '' : 's'} (lines). Tick Railings to turn ${le === 1 ? 'it' : 'them'} into plates.`;
   const items = [['Parts', s.parts], ['Triangles', s.triangles], ['Squares', s.squares], ['Flat regions', `${s.regions_decomposed}/${s.flat_regions}`], ['Sharp creases', s.sharp_creases], ['Dropped', s.dropped]];
+  if (s.rail_panels) items.splice(3, 0, ['Rail plates', s.rail_panels]);
   $('stats').innerHTML = items.map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('');
 }
 
